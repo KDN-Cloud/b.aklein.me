@@ -5,6 +5,7 @@ toc: true
 promote_deployonfriday: true
 title: "Authentik SSO: Replacing Every Password Prompt in My Homelab"
 date: 2026-07-05
+lastmod: 2026-12-19
 author: AK
 description: "How I deployed Authentik as the SSO layer for my entire homelab, replacing per-service logins with a single identity provider across 20+ self-hosted services using proxy providers, OIDC, LDAP, and SCIM."
 tags:
@@ -155,7 +156,7 @@ If your needs are simpler, Authelia is worth serious consideration. If you want 
 
 The things that matter to me in a homelab context:
 
-It runs entirely in Docker Compose with PostgreSQL and Redis as backing services. No external dependencies, no cloud callbacks, no phoning home. The whole stack lives on a dedicated Proxmox VM on the Lab VLAN.
+It runs in Docker Compose with PostgreSQL as its backing service. [Authentik removed Redis in 2025.10](https://docs.goauthentik.io/releases/2025.10), so there's no Redis container to maintain in the setup below. The stack lives on a dedicated Proxmox VM on the Lab VLAN.
 
 The proxy provider model means I can put auth in front of anything, even apps with no native auth support at all. I run Nginx Proxy Manager so that is what the examples here use, but the same approach works with any reverse proxy that supports forward auth: Traefik, Caddy, HAProxy, or plain nginx.
 
@@ -171,7 +172,7 @@ MFA works across all of it. One TOTP or WebAuthn enrollment protects every servi
 
 Authentik runs on a dedicated Proxmox VM on the Lab VLAN, reachable internally at `auth.lab.example.com`. It is not exposed directly to the internet. Public-facing access goes through Cloudflare and a Cloudflare tunnel, but the actual Authentik instance stays internal.
 
-The Compose stack starts from the standard upstream layout. Here is the baseline to get up and running:
+For a fresh install, start with [Authentik's current Docker Compose instructions](https://docs.goauthentik.io/install-config/install/docker-compose/). This example shows how the server, worker, and database fit together. The pins match the deployment configuration I checked for this update. For upgrades, follow the release notes for your version and preserve the database and media mounts.
 
 ```yaml
 services:
@@ -192,72 +193,51 @@ services:
       POSTGRES_USER: ${PG_USER:-authentik}
       POSTGRES_DB: ${PG_DB:-authentik}
 
-  redis:
-    image: docker.io/library/redis:alpine
-    container_name: authentik-redis
-    restart: unless-stopped
-    command: --save 60 1 --loglevel warning
-    healthcheck:
-      test: ["CMD-SHELL", "redis-cli ping | grep PONG"]
-      start_period: 20s
-      interval: 30s
-      retries: 5
-      timeout: 3s
-    volumes:
-      - ./redis:/data
-
   server:
-    image: ghcr.io/goauthentik/server:2026.5.3
+    image: ghcr.io/goauthentik/server:2026.8.7
     container_name: authentik-server
     restart: unless-stopped
     command: server
     environment:
-      AUTHENTIK_REDIS__HOST: redis
       AUTHENTIK_POSTGRESQL__HOST: postgresql
       AUTHENTIK_POSTGRESQL__USER: ${PG_USER:-authentik}
       AUTHENTIK_POSTGRESQL__NAME: ${PG_DB:-authentik}
       AUTHENTIK_POSTGRESQL__PASSWORD: ${PG_PASS}
       AUTHENTIK_SECRET_KEY: ${AUTHENTIK_SECRET_KEY}
-      AUTHENTIK_ERROR_REPORTING__ENABLED: false
+      AUTHENTIK_ERROR_REPORTING__ENABLED: "false"
     volumes:
       - ./media:/media
       - ./custom-templates:/templates
     ports:
-      - "9000:9000"
-      - "9443:9443"
+      - "127.0.0.1:9000:9000"
     depends_on:
       postgresql:
         condition: service_healthy
-      redis:
-        condition: service_healthy
 
   worker:
-    image: ghcr.io/goauthentik/server:2026.5.3
+    image: ghcr.io/goauthentik/server:2026.8.7
     container_name: authentik-worker
     restart: unless-stopped
     command: worker
-    user: root
     environment:
-      AUTHENTIK_REDIS__HOST: redis
       AUTHENTIK_POSTGRESQL__HOST: postgresql
       AUTHENTIK_POSTGRESQL__USER: ${PG_USER:-authentik}
       AUTHENTIK_POSTGRESQL__NAME: ${PG_DB:-authentik}
       AUTHENTIK_POSTGRESQL__PASSWORD: ${PG_PASS}
       AUTHENTIK_SECRET_KEY: ${AUTHENTIK_SECRET_KEY}
-      AUTHENTIK_ERROR_REPORTING__ENABLED: false
+      AUTHENTIK_ERROR_REPORTING__ENABLED: "false"
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
       - ./media:/media
       - ./certs:/certs
       - ./custom-templates:/templates
     depends_on:
       postgresql:
         condition: service_healthy
-      redis:
-        condition: service_healthy
 ```
 
 Keep all secrets in a `.env` file that does not go anywhere near your git repo. `AUTHENTIK_SECRET_KEY` should be a long random string generated once and never changed unless you want to invalidate every active session.
+
+This baseline binds to loopback for setup. For a reverse proxy on another host, bind to a private interface and restrict the source in your firewall. The baseline doesn't mount the Docker socket. Only grant the worker Docker access if you're using the Docker integration to manage outposts and accept that level of privilege.
 
 ### How I Beefed Mine Up
 
@@ -302,7 +282,7 @@ services:
     environment:
       AUTHENTIK_LOG_LEVEL: info
       AUTHENTIK_LOG_JSON: "false"
-      AUTHENTIK_LISTEN__TRUSTED_PROXY_CIDRS: 192.168.0.0/16,10.0.0.0/8,172.16.0.0/12
+      AUTHENTIK_LISTEN__TRUSTED_PROXY_CIDRS: ${AUTHENTIK_PROXY_CIDRS:?Set the CIDRs of your reverse proxies}
       AUTHENTIK_POSTGRESQL__HOST: postgresql
       AUTHENTIK_POSTGRESQL__NAME: ${PG_DB:-authentik}
       AUTHENTIK_POSTGRESQL__PASSWORD: ${PG_PASS}
@@ -311,11 +291,10 @@ services:
       AUTHENTIK_CSRF_TRUSTED_ORIGINS: "https://auth.lab.example.com"
       AUTHENTIK_HOST: "https://auth.lab.example.com"
       AUTHENTIK_LISTEN__METRICS: 0.0.0.0:9300
-    image: ${AUTHENTIK_IMAGE:-ghcr.io/goauthentik/server}:${AUTHENTIK_TAG:-2026.5.3}
+    image: ${AUTHENTIK_IMAGE:-ghcr.io/goauthentik/server}:${AUTHENTIK_TAG:-2026.8.7}
     ports:
-      - ${COMPOSE_PORT_HTTP:-9009}:9000
-      - ${COMPOSE_PORT_HTTPS:-9443}:9443
-      - "9300:9300"
+      - "${AUTHENTIK_BIND_IP:?Set a private bind address}:${COMPOSE_PORT_HTTP:-9009}:9000"
+      - "${AUTHENTIK_BIND_IP}:9300:9300"
     restart: unless-stopped
     shm_size: 512mb
     volumes:
@@ -350,9 +329,9 @@ services:
       AUTHENTIK_CSRF_TRUSTED_ORIGINS: "https://auth.lab.example.com"
       AUTHENTIK_HOST: "https://auth.lab.example.com"
       AUTHENTIK_LISTEN__METRICS: 0.0.0.0:9300
-    image: ${AUTHENTIK_IMAGE:-ghcr.io/goauthentik/server}:${AUTHENTIK_TAG:-2026.5.3}
+    image: ${AUTHENTIK_IMAGE:-ghcr.io/goauthentik/server}:${AUTHENTIK_TAG:-2026.8.7}
     ports:
-      - "9301:9300"
+      - "${AUTHENTIK_BIND_IP}:9301:9300"
     restart: unless-stopped
     shm_size: 512mb
     user: root
@@ -504,25 +483,23 @@ Some apps only speak LDAP and have no OIDC or OAuth2 support. Rather than runnin
 
 The LDAP outpost is not enabled by default. You need to create it explicitly.
 
-Go to **Admin > Applications > Outposts > Create**. Set the type to **LDAP** and assign it to the applications you want to serve over LDAP. Authentik will spin up an LDAP listener on port 389 (or 636 for LDAPS) inside your Docker network.
+Create an LDAP provider and application first, then go to **Applications > Outposts** and create an LDAP outpost assigned to it. For a manually managed deployment, use the image and token from the outpost's deployment instructions. The embedded HTTP proxy outpost doesn't run the LDAP listener for you.
 
 Add the LDAP outpost container to your Compose stack:
 
 ```yaml
   ldap:
-    image: ghcr.io/goauthentik/ldap:2026.5.3
+    image: ghcr.io/goauthentik/ldap:${AUTHENTIK_TAG:-2026.8.7}
     container_name: authentik-ldap
     restart: unless-stopped
     environment:
-      AUTHENTIK_HOST: http://server:9000
-      AUTHENTIK_INSECURE: "true"
-      AUTHENTIK_TOKEN: <outpost-token>
+      AUTHENTIK_HOST: https://auth.lab.example.com
+      AUTHENTIK_TOKEN: ${AUTHENTIK_LDAP_TOKEN:?Set the LDAP outpost token}
     ports:
-      - "389:3389"
-      - "636:6636"
+      - "${AUTHENTIK_BIND_IP:?Set a private bind address}:636:6636"
 ```
 
-The `AUTHENTIK_TOKEN` comes from the outpost you created in the UI. Go to the outpost detail page and copy the service account token.
+The token comes from the outpost configuration. Configure the LDAP provider's TLS certificate for LDAPS and make sure the clients trust the issuing CA. Use the same Authentik release for the server and outpost. See the [LDAP provider documentation](https://docs.goauthentik.io/docs/add-secure-apps/providers/ldap/) for the deployment and listener options.
 
 Once running, apps that need LDAP point at the Authentik LDAP outpost host instead of a dedicated directory server. The base DN follows the pattern `dc=ldap,dc=goauthentik,dc=io` by default, though you can configure a custom base DN in the outpost settings.
 
@@ -611,18 +588,24 @@ A few things that come up once you are running this day to day.
 
 **Backup the PostgreSQL database.** Everything lives in Postgres: users, groups, flows, provider configs, OIDC secrets. A pg_dump on a schedule is non-negotiable. Losing the database means recreating every integration from scratch.
 
-A simple cron backup:
+A simple cron backup. This only publishes a new dump after both the database command and compression succeed:
 
 ```bash
 #!/usr/bin/env bash
-BACKUP_DIR="/home/user/backups/authentik"
-DATE=$(date +%Y-%m-%d)
-mkdir -p "$BACKUP_DIR"
-docker exec authentik-postgres pg_dump -U authentik authentik | gzip > "$BACKUP_DIR/authentik-$DATE.sql.gz"
-find "$BACKUP_DIR" -name "*.sql.gz" -mtime +14 -delete
+set -euo pipefail
+umask 077
+backup_dir="$HOME/backups/authentik"
+mkdir -p "$backup_dir"
+target="$backup_dir/authentik-$(date +%Y-%m-%d).sql.gz"
+tmp=$(mktemp "$backup_dir/.authentik.XXXXXX")
+trap 'rm -f -- "$tmp"' EXIT
+docker exec authentik-postgres pg_dump -U authentik authentik | gzip > "$tmp"
+gzip -t "$tmp"
+mv -- "$tmp" "$target"
+find "$backup_dir" -maxdepth 1 -type f -name 'authentik-*.sql.gz' -mtime +14 -delete
 ```
 
-Run it nightly and keep two weeks of retention. The dump is small. A full Authentik database with dozens of integrations, users, and flows is typically under 5MB compressed.
+Run it nightly as a user authorized to access the Docker host, and substitute your actual database role and database name if they differ. Keep the deployment configuration, secret key, and persistent media alongside your recovery plan. Test importing a dump into a separate database; a valid gzip stream is only a first check.
 
 The pg_dump script is the portable, stack-agnostic approach and worth having regardless of your broader backup strategy. In my case Proxmox handles daily snapshots of all VMs and LXC containers to a UniFi UNAS Pro over SMB/CIFS, which covers the Authentik VM as a whole. The database dump gives me a lightweight, restore-anywhere option that does not require spinning up the full VM to recover a single integration. Both layers serve different recovery scenarios.
 

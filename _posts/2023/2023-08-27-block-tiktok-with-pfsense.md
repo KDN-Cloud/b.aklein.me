@@ -2,7 +2,7 @@
 title: Block TikTok with pfSense + pfBlockerNG
 toc: true
 date: 2023-08-27
-lastmod: 2026-06-15
+lastmod: 2026-12-19
 description: "Block TikTok on your network using pfSense and pfBlockerNG: DNSBL, IP blocklists, ASN blocking, DoH blocking, and kill states for complete coverage."
 promote_deployonfriday: true
 tags:
@@ -86,7 +86,7 @@ Or directly: `https://pfsense.lan/pfblockerng/pfblockerng_category.php?type=dnsb
 
 ### Option A: Use an auto-updating feed (recommended)
 
-The best maintained TikTok domain blocklist right now is from [M4jx on GitHub](https://github.com/M4jx/TikTokBlockList). It's derived from live mobile traffic captures, not just guesswork, and is formatted for pfBlockerNG DNSBL.
+The community feed I used is [M4jx's TikTokBlockList](https://github.com/M4jx/TikTokBlockList). Check its recent updates and test the feed on your network before relying on it; a successful download doesn't tell you how fresh the entries are.
 
 Under **DNSBL Source Definitions**, add:
 
@@ -97,7 +97,7 @@ Under **DNSBL Source Definitions**, add:
 | Source | `https://raw.githubusercontent.com/M4jx/TikTokBlockList/main/hosts` |
 | Header/Label | `TikTok` |
 
-This keeps your block list current without having to manually chase down new ByteDance domains every time TikTok rotates infrastructure.
+This refreshes the copy pfBlockerNG has when the publisher changes the list. It doesn't discover new domains on its own.
 
 ### Option B: Manual DNSBL Custom_List
 
@@ -145,7 +145,7 @@ ttoversea.net
 
 ## Part 2: IP Blocking (Because DNS Isn't Enough)
 
-DNS blocking alone can be bypassed. The TikTok app (especially on mobile) can use DoH or DoT to resolve domains through Cloudflare or Google, completely bypassing your local resolver. You need IP-level blocking to close that gap.
+DNSBL only applies to queries handled by your resolver. Clients using an external encrypted resolver won't necessarily see those DNSBL answers. IP rules can add coverage for known destinations, but shared CDN ranges can hit unrelated services too.
 
 ### IPv4
 
@@ -173,13 +173,13 @@ https://raw.githubusercontent.com/M4jx/TikTokBlockList/main/ipv6s
 
 ## Part 3: Block DoH (DNS over HTTPS)
 
-This is the one most guides skip. If you block domains at the DNS level but leave DoH wide open, anything using a hardcoded DoH resolver (Firefox does this by default, TikTok's CDN can too) will just route around you.
+An application or browser configured to use a different resolver may not consult pfSense for its DNS answers. Firefox's behavior varies by settings and policy, so check the client instead of assuming a particular default.
 
 Block known DoH providers via DNSBL. I have a dedicated `DoH` group for this. pfBlockerNG ships with a DoH feed, or you can reference the Netgate forum thread that covers it:
 
 [https://forum.netgate.com/topic/154408/firefox-users-and-doh/](https://forum.netgate.com/topic/154408/firefox-users-and-doh/)
 
-You'll also want a firewall rule blocking outbound TCP/UDP 853 (DoT) to anything that isn't your own resolver, and consider blocking port 443 to known DoH IPs if you want to go further.
+See [Netgate's external DNS blocking recipe](https://docs.netgate.com/pfsense/en/latest/recipes/dns-block-external.html). Restrict external TCP/UDP 53 on the intended segments; TCP 853 is commonly used for DNS over TLS and UDP 853 for DNS over QUIC. DoH uses the same port as ordinary HTTPS, so blocking all port 443 traffic is not a useful DNS control. Managed browser or device policy is more predictable than keeping a list of public DoH addresses.
 
 ---
 
@@ -215,9 +215,7 @@ Then from a client on your LAN:
 nslookup tiktok.com
 ```
 
-You should get back the DNSBL VIP (something like `10.10.10.1` or whatever your DNSBL WebServer/VIP is configured to) instead of a real IP.
-
-Navigating to `tiktok.com` in a browser should hit the pfBlockerNG block page. On mobile, the TikTok app will open but videos won't load.
+Check that the response matches your DNSBL mode: it may be a sinkhole/VIP address or a blocked response such as NXDOMAIN. An HTTPS client may show an error instead of a block page. Check both IPv4 and IPv6 if both are enabled, and correlate the result with the DNSBL or firewall logs.
 
 ### Quick verification checklist
 
@@ -225,7 +223,7 @@ If you want to be sure the block is actually doing what you think it is doing, t
 
 1. Force update pfBlockerNG.
 2. Clear active states for any device that already had TikTok open.
-3. Confirm `nslookup tiktok.com` returns the DNSBL VIP, not a public IP.
+3. Confirm `nslookup tiktok.com` returns the block response expected for your DNSBL mode, not a routable service address.
 4. Try opening `tiktok.com` in a browser on Wi-Fi.
 5. Open the TikTok app on Wi-Fi and verify the feed does not load.
 6. Check pfBlockerNG logs to confirm domains or IPs are actually being matched.
@@ -236,9 +234,9 @@ That last one matters. Do not stop at "the app looks broken." Make sure pfSense 
 
 ## Part 5: ASN Blocking
 
-DNS blocking catches domains. IP blocking catches addresses. ASN blocking catches entire network ranges assigned to ByteDance regardless of what domains or IPs they spin up next. It's the most durable layer of the three and the one most guides skip entirely.
+DNS blocking catches matching names. IP blocking catches matching addresses. ASN-based blocking covers prefixes associated with the selected networks when the list is refreshed. It's broader, not automatically better: traffic on other networks may still work, and an ASN can carry unrelated services.
 
-The M4jx repo includes an ASN feed alongside the domain and IP lists. TikTok's primary ASN is `AS138699` and ByteDance operates several others. Add this in pfBlockerNG under the IP section the same way you added the IPv4 and IPv6 feeds:
+The M4jx repo includes an ASN list alongside the domain and IP feeds. Before adding it, confirm your pfBlockerNG version can expand ASN identifiers to prefixes in that source field. If it expects addresses or CIDRs there, use its ASN lookup or an independently validated prefix feed instead. Don't assume a successful import means there are usable prefixes in the firewall table.
 
 Navigate to `Firewall → pfBlockerNG → IP → IPv4 → + Add`
 
@@ -252,7 +250,7 @@ Navigate to `Firewall → pfBlockerNG → IP → IPv4 → + Add`
 | Action | `Deny Both` |
 | Update Frequency | `Once a day` |
 
-The reason ASN blocking matters in the long run: ByteDance regularly rotates specific domains and IP addresses, which is why the M4jx list exists and why it's pulled from live traffic captures rather than a static snapshot. But the autonomous system numbers change far less frequently. Blocking at the ASN level means new IPs ByteDance brings up within those ranges get blocked automatically without waiting for the domain or IP lists to update.
+Use this only if the narrower rules are insufficient. Check the actual prefixes and relevant interfaces after an update, and have a rollback if a shared service stops working.
 
 ---
 
@@ -297,13 +295,13 @@ If a device is on cellular data rather than your Wi-Fi, none of this applies. Th
 
 A VPN app on the device routes around everything here. If someone installs a VPN client on their phone and connects to an external server, their TikTok traffic leaves your network encrypted and exits somewhere else entirely. pfBlockerNG can block known commercial VPN provider IP ranges if you want to address this, but it's an arms race and determined users will find workarounds. The honest answer is that network-level blocking works well for passive enforcement and convenience but is not a substitute for device-level controls when the goal is strict restriction.
 
-Neither of these are reasons not to do this. DNSBL plus IP blocking plus ASN blocking covers the vast majority of cases and handles the unintentional TikTok usage scenario completely. Just worth knowing where the edges are.
+These layers are useful for ordinary use on a network you manage, but I don't treat them as a guarantee. If the restriction must travel with the device, enforce it on the device as well.
 
 ---
 
 ## A note on domain list staleness
 
-TikTok's infrastructure is not static. ByteDance rotates domains and CDN endpoints regularly. A static custom list will drift over time. I've seen the byteimg.com and ibyteimg.com subdomains change on me. The M4jx repo is updated from live traffic captures and is currently the best maintained source I've found for this. Pair it with the IP blocklists and you've got solid coverage without having to babysit it.
+TikTok's infrastructure isn't static. I've seen subdomains change, and a static list drifts. Check the feed's commit history and pfBlockerNG's match reports from time to time. If the feed goes stale, use the reports to decide what to maintain instead of making the list broader and hoping for the best.
 
 For reference on what TikTok's full network footprint looks like, [netify.ai's TikTok page](https://www.netify.ai/resources/applications/tiktok) has good detail on domains, IPs, and ASNs.
 
@@ -317,6 +315,10 @@ That is the difference between "TikTok seems flaky on my network" and "TikTok is
 
 ## Result
 
-![TikTok blocked]({{ site.baseurl }}/assets/images/tiktok-blocked.png)
+For example, this is what I look for in the DNSBL report (synthetic client address):
 
-DNS blocked at the firewall, IP ranges dropped, ASN ranges covered, DoH neutered. That's a dead app.
+| Client | Query | Matched group | Result |
+|---|---|---|---|
+| `10.50.0.25` | `tiktok.com` | `Block_Tik_Tok` | Blocked |
+
+In my test, the app did not load its feed on the blocked segment. The DNSBL and firewall logs were the useful part: they showed which rules were responsible.

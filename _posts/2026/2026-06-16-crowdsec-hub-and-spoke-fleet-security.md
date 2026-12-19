@@ -4,7 +4,7 @@ title: "Fleet-Wide CrowdSec With Ansible: Hub-and-Spoke Security for Homelab and
 toc: true
 promote_deployonfriday: true
 date: 2026-06-16
-lastmod: 2026-06-16
+lastmod: 2026-12-19
 author: AK
 description: >
   How I run CrowdSec across a mixed homelab and VPS fleet using a central LAPI hub,
@@ -94,7 +94,7 @@ Then come back here when you want the version that assumes you have more than on
 ```text
                         +----------------------------------+
                         | GateKeeper                       |
-                        | 192.168.70.84                    |
+                        | 10.30.0.84                    |
                         | CrowdSec LAPI hub in Docker      |
                         | LAPI exposed internally on 8888  |
                         +----------------+-----------------+
@@ -187,14 +187,15 @@ services:
       - ./data:/var/lib/crowdsec/data
       - /var/log:/var/log:ro
     ports:
-      - "8888:8080"
-      - "6060:6060"
+      - "${CROWDSEC_LAPI_BIND_IP:?Set a private LAPI bind address}:8888:8080"
+      # Publish metrics only if a scraper outside Docker needs them.
+      # - "${CROWDSEC_LAPI_BIND_IP}:6060:6060"
 ```
 
 A few notes:
 
 - The container still listens on `8080` internally. I publish it as `8888` on the host.
-- `6060` is there if you want to inspect metrics and internals.
+- Publish `6060` only for a trusted metrics scraper, and confirm the metrics listener is reachable in the container.
 - Keep the host-side `8888` bound to trusted networks only.
 
 Before any node can join the fleet, I register it on GateKeeper:
@@ -290,30 +291,26 @@ services:
     image: crowdsecurity/crowdsec:latest
     container_name: crowdsec-agent
     restart: unless-stopped
-    ports:
-      - "6060:6060"
     environment:
-      - METRICS_LISTEN_ADDR=0.0.0.0:6060
-      - CROWDSEC_LAPI_URL=http://<lapi-lan-ip>:8888
+      - LOCAL_API_URL=${CROWDSEC_LAPI_URL:?Set the private hub URL}
       - DISABLE_LOCAL_API=true
-      - AGENT_USERNAME=<node-agent-name>
-      - AGENT_PASSWORD=<generated-machine-password>
+      - AGENT_USERNAME=${CROWDSEC_AGENT_USER:?Set the machine name}
+      - AGENT_PASSWORD=${CROWDSEC_AGENT_PASSWORD:?Set the machine password}
       - COLLECTIONS=crowdsecurity/linux crowdsecurity/sshd crowdsecurity/whitelist-good-actors crowdsecurity/base-http-scenarios
     volumes:
       - /var/log:/var/log:ro
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-      - /var/lib/docker/containers:/var/lib/docker/containers:ro
-      - /home/<user>/crowdsec/data:/var/lib/crowdsec/data
-      - /home/<user>/crowdsec/config:/etc/crowdsec
-      - /srv/<reverse-proxy-log-path>:/npm-logs:ro
-      - /home/<user>/crowdsec/config/acquis.d:/etc/crowdsec/acquis.d:ro
+      - ./data:/var/lib/crowdsec/data
+      - ./config:/etc/crowdsec
+      # Optional: mount the reverse proxy's logs and add an acquisition file.
+      # - /srv/example-proxy/logs:/npm-logs:ro
 ```
 
 Important details:
 
 - `DISABLE_LOCAL_API=true` keeps the node in agent mode. It reports upward and does not pretend to be its own little island.
 - The username and password come from the machine registration created on GateKeeper.
-- `METRICS_LISTEN_ADDR` gives me a predictable place to scrape agent metrics if I want them.
+- Configure acquisition for the log files the container can see. Bind logs read-only where possible. If you need Docker API log discovery, treat access to the Docker socket as privileged even with a `:ro` mount.
+- See the [CrowdSec Docker options](https://docs.crowdsec.net/u/getting_started/installation/docker/) for the chosen image version. Keep the HTTP LAPI private, or use authenticated TLS when crossing untrusted networks.
 - I mount both normal logs and Docker logs because most of my nodes have a mix of services.
 - The reverse proxy log mount is there because some of the most useful detections start with whatever is smacking into Nginx Proxy Manager all day.
 - The `acquis.d` mount matters once you want the agent to read more than the defaults and stop pretending every node logs the same way.
@@ -330,7 +327,7 @@ sudo apt install crowdsec-firewall-bouncer-iptables
 `/etc/crowdsec/bouncers/crowdsec-firewall-bouncer.yaml`:
 
 ```yaml
-api_url: http://192.168.70.84:8888/
+api_url: http://10.30.0.84:8888/
 api_key: <bouncer-api-key>
 ```
 
@@ -358,13 +355,13 @@ My public Debian and Ubuntu VPS nodes do not talk to the CrowdSec hub over the p
 That means the same patterns still apply:
 
 ```yaml
-CROWDSEC_LAPI_URL=http://10.6.0.1:8888
+CROWDSEC_LAPI_URL=http://10.90.0.1:8888
 ```
 
 and:
 
 ```yaml
-api_url: http://10.6.0.1:8888/
+api_url: http://10.90.0.1:8888/
 ```
 
 If the box is remote, the only thing that changes is the trusted path to the hub. The behavior does not.
@@ -399,8 +396,8 @@ That lets the standard SSH parser continue doing its job without me having to fo
 I also make sure rsyslog forwards `sshd-session` logs explicitly where needed:
 
 ```conf
-auth,authpriv.*  @@192.168.70.84:514
-if $programname == 'sshd-session' then @@192.168.70.84:514
+auth,authpriv.*  @@10.30.0.84:514
+if $programname == 'sshd-session' then @@10.30.0.84:514
 ```
 
 That matters on hosts where the session rename would otherwise make your forwarded logs look incomplete.
@@ -434,11 +431,11 @@ description: "Whitelist internal trusted VLANs and WireGuard mesh"
 whitelist:
   reason: "Internal homelab networks (MAIN, KIDS, Lab, WireGuard)"
   cidr:
-    - "10.6.0.0/24"
-    - "192.168.1.0/24"
-    - "192.168.10.0/24"
-    - "192.168.20.0/24"
-    - "192.168.70.0/24"
+    - "10.90.0.0/24"
+    - "10.40.0.0/24"
+    - "10.50.0.0/24"
+    - "10.60.0.0/24"
+    - "10.30.0.0/24"
 ```
 
 ### 2. Local and service-specific chatter
@@ -452,9 +449,9 @@ description: "Whitelist internal Authentik and LAN traffic"
 whitelist:
   reason: "Internal service chatter"
   ip:
-    - "192.168.70.6"
+    - "10.30.0.6"
   cidr:
-    - "192.168.70.0/24"
+    - "10.30.0.0/24"
     - "127.0.0.1/32"
     - "::1/128"
   expression:
@@ -491,13 +488,7 @@ whitelist:
 
 That Cloudflare list is practical, but it is also a maintenance item. Cloudflare can change IP ranges over time, so treat it like living config, not stone tablets.
 
-For residential IPs that move around, I do not hardcode them. I resolve my DDNS record at play time in Ansible:
-
-```yaml
-crowdsec_trusted_home_ip: "{{ lookup('community.general.dig', 'pfsense.example.cloud') }}"
-```
-
-That keeps the allowlist current without me pretending my ISP respects my preferences.
+For a residential IP that changes, I resolve my DDNS record when the playbook runs rather than hardcoding the address. I show the lookup and its limits in the [self-ban write-up]({% post_url 2026/2026-06-20-crowdsec-self-ban-allowlist %}).
 
 Between the built-in `crowdsecurity/whitelist-good-actors` collection and these local parsers, the false-positive rate stays a lot more civilized.
 
@@ -530,7 +521,7 @@ docker exec crowdsec cscli bouncers add thelounge-bouncer
 Example config:
 
 ```yaml
-crowdsec_lapi_url: http://10.6.0.1:8888
+crowdsec_lapi_url: http://10.90.0.1:8888
 crowdsec_lapi_key: <bouncer-key>
 cloudflare_config:
   accounts:
@@ -552,32 +543,27 @@ Real-time Telegram alerts come from GateKeeper's notification pipeline, not from
 
 That part is worth calling out because it catches people off guard. The Telegram notifications are local. If CrowdSec sees a ban-worthy event and your profile is wired correctly, you get the message.
 
-Example notification config:
+For the HTTP plugin, `format` renders the HTTP body. Use a JSON encoder for the message instead of inserting an arbitrary template string between JSON quotes. Here's a plain-text version of the [CrowdSec Telegram configuration](https://docs.crowdsec.net/docs/local_api/notification_plugins/telegram/):
 
+{% raw %}
 ```yaml
 type: http
 name: telegram_default
 log_level: info
 format: |
-  🚨 *CrowdSec Alert*
-  {{range . -}}
-  *Scenario:* {{.Scenario}}
-  *IP:* {{.Source.IP}}
-  *Country:* {{.Source.Cn}}
-  *ASN:* {{.Source.As}}
-  *Action:* {{.Remediation}}
-  {{end}}
-url: https://api.telegram.org/bot<YOUR_TOKEN>/sendMessage
+  {{- $message := "CrowdSec alert\n" -}}
+  {{- range . -}}
+    {{- $message = printf "%s%s (%s)\n" $message .Scenario .Source.Value -}}
+  {{- end -}}
+  {"chat_id":"REPLACE_WITH_CHAT_ID","text":{{ $message | toJson }}}
+url: https://api.telegram.org/botREPLACE_WITH_BOT_TOKEN/sendMessage
 method: POST
 headers:
   Content-Type: application/json
-body: |
-  {
-    "chat_id": "<YOUR_CHAT_ID>",
-    "text": "{{ .String }}",
-    "parse_mode": "Markdown"
-  }
 ```
+{% endraw %}
+
+Keep the token out of Git and run `docker exec crowdsec cscli notifications test telegram_default` on the hub to confirm the bot can deliver before enabling it in a profile.
 
 Then wire it into `profiles.yaml`:
 
@@ -631,7 +617,7 @@ Example dashboard:
 
 My Compose layout is pretty simple, but I would strongly recommend keeping anything sensitive abstracted into env files or secrets instead of hardcoding it in plain text forever.
 
-Sanitized example:
+Sanitized example. Like the earlier skeleton, this assumes the image's default LAPI listener on port `8080` inside Docker and maps it to `8888` on the private VM address. If your mounted configuration changes the internal port, update the port mapping and the UI's URL together.
 
 ```yaml
 services:
@@ -640,24 +626,18 @@ services:
     container_name: crowdsec
     restart: unless-stopped
     environment:
-      - CUSTOM_HOSTNAME=gatekeeper-master
+      - CUSTOM_HOSTNAME=example-hub
       - COLLECTIONS=crowdsecurity/linux crowdsecurity/sshd crowdsecurity/nginx-proxy-manager crowdsecurity/whitelist-good-actors crowdsecurity/base-http-scenarios firix/authentik crowdsecurity/pgsql
       - PARSERS=crowdsecurity/docker-logs crowdsecurity/cri-logs crowdsecurity/sshd-logs
-      - LAPI_LISTEN_ADDR=0.0.0.0
-      - LAPI_LISTEN_PORT=8888
-      - METRICS_LISTEN_ADDR=0.0.0.0
-      - CROWDSEC_LAPI_URL=http://127.0.0.1:8888
-      - TRUSTED_IPS=127.0.0.1,<wireguard-cidr>,<lan-cidrs>,<trusted-public-ip>
     volumes:
-      - /home/ak/crowdsec/config:/etc/crowdsec
-      - /home/ak/crowdsec/data:/var/lib/crowdsec/data
+      - ./config:/etc/crowdsec
+      - ./data:/var/lib/crowdsec/data
       - /var/log/auth.log:/var/log/auth.log:ro
       - /var/log/syslog:/var/log/syslog:ro
       - /var/log/kern.log:/var/log/kern.log:ro
       - /var/log/crowdsec-fleet.log:/var/log/crowdsec-fleet.log:ro
     ports:
-      - "8888:8888"
-      - "6060:6060"
+      - "${CROWDSEC_LAPI_BIND_IP:?Set a private LAPI bind address}:8888:8080"
     networks:
       - crowdsec_net
 
@@ -666,12 +646,13 @@ services:
     container_name: crowdsec-ui
     restart: unless-stopped
     environment:
-      - CROWDSEC_URL=http://crowdsec:8888
-      - CROWDSEC_USER=<ui-machine-user>
-      - CROWDSEC_PASSWORD=<ui-machine-password>
-      - TRUSTED_IPS=<trusted-ui-subnets>
+      - CROWDSEC_URL=http://crowdsec:8080
+      - CROWDSEC_USER=${CROWDSEC_UI_USER:?Set the UI machine user}
+      - CROWDSEC_PASSWORD=${CROWDSEC_UI_PASSWORD:?Set the UI machine password}
     ports:
-      - "8181:3000"
+      - "127.0.0.1:8181:3000"
+    volumes:
+      - ./ui-data:/app/data
     networks:
       - crowdsec_net
     depends_on:
@@ -685,7 +666,7 @@ networks:
 A few notes:
 
 - I keep the UI local and trusted. It is not something I would throw onto the public internet raw.
-- Put it behind your reverse proxy and your existing auth layer if you want browser access beyond the box itself.
+- This sample publishes the UI only on loopback. For network access, use an authenticated private reverse proxy. See the [OIDC follow-up]({% post_url 2026/2026-06-29-crowdsec-web-ui-oidc-authentik %}) for keeping its configuration and sessions across redeploys.
 - The UI is great for visibility, but `cscli` is still the source of truth when you want exact answers.
 
 That is the balance I like. The UI gives me fast eyes. The CLI gives me certainty.
@@ -722,73 +703,48 @@ This is the cron I use:
 
 That gives me one digest a night at `1:15 AM`, and it leaves a log behind in case I want to verify the run or troubleshoot a broken post.
 
-The script is intentionally simple:
+The example below reports alerts and registrations using JSON rather than counting rows or icons in the terminal tables. A registered agent isn't necessarily online; use last-contact timestamps or a separate health check for that.
 
 ```bash
-#!/bin/bash
-# CrowdSec Daily Digest - posts to Telegram via GateKeeper222_bot
+#!/usr/bin/env bash
+set -euo pipefail
 
-BOT_TOKEN="${BOT_TOKEN:-REPLACE_ME}"
-CHAT_ID="${CHAT_ID:-REPLACE_ME}"
-DATE=$(date +"%Y-%m-%d")
+: "${BOT_TOKEN:?Set BOT_TOKEN in the protected job environment}"
+: "${CHAT_ID:?Set CHAT_ID in the protected job environment}"
 
-LOCAL_DECISIONS=$(docker exec crowdsec cscli decisions list -o human 2>/dev/null | tail -n +3 | grep -v "^$" | wc -l)
-CAPI_COUNT=$(docker exec crowdsec cscli decisions list --origin CAPI -o raw 2>/dev/null | wc -l)
-LISTS_COUNT=$(docker exec crowdsec cscli decisions list --origin lists -o raw 2>/dev/null | wc -l)
-MACHINES=$(docker exec crowdsec cscli machines list 2>/dev/null | grep -c "✔️")
-BOUNCERS=$(docker exec crowdsec cscli bouncers list 2>/dev/null | grep -c "✔️")
-ALERTS_24H=$(docker exec crowdsec cscli alerts list --since 24h -o human 2>/dev/null | tail -n +3 | grep -v "^$" | wc -l)
+count_rows() {
+    docker exec crowdsec cscli "$@" -o json |
+        jq -es 'if length != 1 then error("missing cscli JSON") else
+          .[0] | if . == null then 0 elif type == "array" then length
+          else error("unexpected cscli output") end end'
+}
+
+alerts=$(count_rows alerts list --since 24h --limit 0)
+machines=$(count_rows machines list)
+bouncers=$(count_rows bouncers list)
+message=$(printf 'CrowdSec daily digest (%s)\nAlerts in 24h: %s\nRegistered machines: %s\nRegistered bouncers: %s' \
+    "$(date +%F)" "$alerts" "$machines" "$bouncers")
+
+jq -nc --arg chat_id "$CHAT_ID" --arg text "$message" '{chat_id:$chat_id,text:$text}' |
+    curl --fail-with-body --silent --show-error --max-time 15 \
+        -H "Content-Type: application/json" --data-binary @- \
+        "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" |
+    jq -e '.ok == true' >/dev/null
 ```
 
-And the status checks for the two nodes I care about most in the digest look like this:
-
-```bash
-HERALD_STATUS=$(docker exec crowdsec cscli machines list 2>/dev/null | grep "herald-agent" | grep -c "✔️" | awk '{if ($1=="1") print "✔️ Online"; else print "⚠️ Offline"}')
-NEXUS_STATUS=$(docker exec crowdsec cscli machines list 2>/dev/null | grep "nexus-vps-agent" | grep -c "✔️" | awk '{if ($1=="1") print "✔️ Online"; else print "⚠️ Offline"}')
-```
-
-Then it builds the message and posts it with `curl`:
-
-```bash
-MESSAGE="📊 *KDN Lab CrowdSec Daily Digest*
-📅 $DATE
-
-🛡 *Fleet Status*
-- Agents online: $MACHINES
-- Bouncers active: $BOUNCERS
-- Herald: $HERALD_STATUS
-- Nexus: $NEXUS_STATUS
-
-🚨 *Alerts (Last 24h)*
-- Local detections: $ALERTS_24H
-
-🔒 *Active Decisions*
-- CAPI community blocklist: $CAPI_COUNT IPs
-- Blocklists (tor/firehol/otx): $LISTS_COUNT IPs
-- Local decisions: $LOCAL_DECISIONS
-
-📈 *Decision Breakdown*
-- SSH brute force: $SSH_BF
-- HTTP scan: $HTTP_SCAN
-- HTTP brute force: $HTTP_BF
-- Tor exit nodes: $TOR"
-
-curl -s -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" \
-  -H "Content-Type: application/json" \
-  -d "{
-    \"chat_id\": \"${CHAT_ID}\",
-    \"text\": \"${MESSAGE}\",
-    \"parse_mode\": \"Markdown\"
-  }" > /dev/null
-```
-
-The one thing I would strongly recommend is keeping the bot token and chat ID out of the script itself. Environment variables, a root-owned env file, or a secrets manager are all better choices than hardcoding it and hoping future-you never pastes the file somewhere public.
+Install `jq` on the host and load the bot token and chat ID from a restricted environment file or secrets manager. Cron won't inherit variables from your interactive shell. Run the script by hand as the cron user first. The [alert list command](https://docs.crowdsec.net/docs/cscli/cscli_alerts_list/) has a default row limit, so the 24-hour count explicitly removes it. The script exits nonzero instead of turning a query or Telegram failure into a zero or a success message.
 
 This is one of those tiny additions that turned out to be more useful than expected. You stop wondering whether the fleet is healthy because you get a daily roll-up without having to go poking around half asleep.
 
-Example output:
+Example output from the shorter script, with synthetic counts:
 
-![Example Telegram daily digest showing fleet status, detections, and decision breakdown for CrowdSec](/assets/images/crowdsec-daily-digest-example.png)
+| Fleet check | Example |
+|---|---:|
+| Registered machines | 6 |
+| Registered bouncers | 7 |
+| Alerts in the last 24 hours | 4 |
+
+An alert is a detection. A decision is an instruction a bouncer can enforce. I don't read the decision counts as unique visitors or proof that every bouncer blocked the same traffic.
 
 That digest has been more useful than I expected. Real-time alerts tell me something happened. The daily digest tells me what kind of day the fleet had without making me open three tabs and start muttering at `cscli`.
 
@@ -820,21 +776,9 @@ In my case the split is simple:
 
 That last part always happens. There is always one box that wants a different user, a different path, or a slightly different shape of logging because it enjoys attention.
 
-The config path varies by host because not every node logs in with the same user:
+The config path varies by host. I set `crowdsec_config_dir` in host or group variables so the role doesn't assume every machine uses the same login or storage layout.
 
-```yaml
-crowdsec_config_dir: "/home/{{ ansible_user }}/crowdsec/config"
-```
-
-That sounds minor until the first time you forget a Pi is using `pi`, another box is using `docker`, and the rest are using `ak`.
-
-I also resolve the home IP dynamically:
-
-```yaml
-crowdsec_trusted_home_ip: "{{ lookup('community.general.dig', 'pfsense.example.cloud') }}"
-```
-
-That means the allowlist updates when the playbook runs, which is much better than discovering your IP changed because CrowdSec very thoughtfully blocked you.
+I refresh the trusted residential IP when the playbook runs. It isn't continuous DNS tracking, which is why I still keep an out-of-band console available.
 
 The same automation also makes parser rollout much less risky. If I need to ship the `sshd-session` compatibility fix, or update a whitelist, or add a new collection for a service that just went live, I do it once and let the fleet catch up.
 

@@ -25,8 +25,8 @@
 
   <rect class="frame" x="1100" y="42" width="620" height="302"/>
   <text class="label" x="1284" y="92">Debian / Ubuntu VPS</text>
-  <text class="label" x="1144" y="146">nexus-node · herald · remote edge nodes</text>
-  <text class="label" x="1144" y="188">*.* @@192.168.70.22:5140</text>
+  <text class="label" x="1144" y="146">Remote edge nodes</text>
+  <text class="label" x="1144" y="188">*.* @@10.30.0.25:5140</text>
   <text class="label" x="1144" y="230">;RSYSLOG_SyslogProtocol23Format</text>
   <text class="label" x="1144" y="272">same rsyslog flow over WireGuard tunnel</text>
   <text class="label" x="1144" y="314">to internal-only Graylog inside the lab</text>

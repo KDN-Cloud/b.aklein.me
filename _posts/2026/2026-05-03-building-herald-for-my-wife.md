@@ -132,7 +132,7 @@ This means Herald's public IP is essentially irrelevant for web traffic. You can
 
 ### CrowdSec Fleet Integration
 
-Herald runs a CrowdSec agent that reports to **GateKeeper**, my central LAPI hub on the homelab at `192.168.70.84`. GateKeeper aggregates detections from every node in the fleet — 14 agents at the time of writing — and pushes ban decisions back out to all bouncers.
+Herald runs a CrowdSec agent that reports to **GateKeeper**, my central LAPI hub on the homelab at `10.30.0.84`. GateKeeper aggregates detections from every node in the fleet — 14 agents at the time of writing — and pushes ban decisions back out to all bouncers.
 
 On Herald specifically:
 

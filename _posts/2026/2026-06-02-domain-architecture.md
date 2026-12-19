@@ -37,7 +37,7 @@ Among the domains I operate, four are directly tied to me personally — each wi
 
 **`aklein.studio`** is the creative side — home to Lounge24 Radio at [radio.aklein.studio](https://radio.aklein.studio/public/lounge24_radio). `.studio` fits because it's a production environment in the literal sense. I DJ and produce music, the station runs 24/7, and a studio is where that kind of work happens.
 
-**`kdn.cloud`** is the infrastructure namespace. Internal lab services live here — `cv.lab.kdn.cloud`, `photos.lab.kdn.cloud`, `postings.lab.kdn.cloud`. The `.cloud` TLD contextualizes everything under it immediately. Nobody's going to stumble onto `kdn.cloud` expecting a personal blog.
+**`kdn.cloud`** is the infrastructure namespace. Internal services use a separate lab subdomain. Think `photos.lab.example.com` for a gallery and `status.lab.example.com` for an internal dashboard. The naming tells me what kind of service I'm visiting without making it public.
 
 The pattern is that each TLD carries meaning before the content does. You know what you're walking into before the page loads, hopefully. That's good information architecture — the URL itself is part of the UX.
 

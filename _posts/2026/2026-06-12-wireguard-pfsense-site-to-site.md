@@ -4,7 +4,7 @@ toc: true
 promote_deployonfriday: true
 promote_affiliate: true
 date: 2026-06-12
-lastmod: 2026-06-17
+lastmod: 2026-12-19
 description: How I replaced OpenVPN with WireGuard on my Netgate 6100, set up split-tunnel and full-tunnel peer templates across VLANs, and extended it to site-to-site tunnels with two Vultr VPS nodes (Ubuntu and Debian), automated end-to-end with Ansible.
 tags:
 - wireguard
@@ -125,7 +125,7 @@ Here is a simplified view of how the full topology fits together:
               |                                 |
     +---------+----------+           +----------+---------+
     |   WireGuard Hub    |           |    VLANs / LAN     |
-    |   wg0: 10.6.0.1    |           |                    |
+    |   wg0: 10.90.0.1    |           |                    |
     +--------------------+           | Main  v10          |
               |                      | Kids  v20          |
               |                      | IoT   v30          |
@@ -141,21 +141,21 @@ Here is a simplified view of how the full topology fits together:
               |                      +--------------------+
               |
     +---------+------------------------------------------+
-    |         WireGuard Peers  (10.6.0.0/24)             |
+    |         WireGuard Peers  (10.90.0.0/24)             |
     |                                                    |
     |  [Split-tunnel]            [Full-tunnel]           |
     |  MacBook / Phone           Laptop (untrusted net)  |
-    |  10.6.0.x/24              10.6.0.x/24              |
+    |  10.90.0.x/24              10.90.0.x/24              |
     |  reaches: Main, Lab        reaches: everything     |
     |                                                    |
     |  [VPS peer - same subnet]                          |
-    |  Nexus   10.6.0.22/24                              |
+    |  Nexus   10.90.0.22/24                              |
     |  reaches: Main, Kids, Lab, Herald subnet           |
     +----------------------------------------------------+
 
     [VPS peer - dedicated subnet]
     +----------------------------------------------------+
-    |  Herald  10.7.0.2/24                               |
+    |  Herald  10.91.0.2/24                               |
     |  Vultr / Ubuntu (Herald) or Debian (Nexus)         |
     |  reaches: Main, Kids, Lab, Nexus subnet            |
     +----------------------------------------------------+
@@ -164,7 +164,7 @@ Here is a simplified view of how the full topology fits together:
     pfSense <======> Herald  (encrypted UDP :51820)
 ```
 
-The `<=====>` links are WireGuard tunnels, all encrypted UDP over port 51820. These two nodes illustrate two valid approaches to how you assign VPS peers. Nexus lives on the same `10.6.0.0/24` tunnel subnet as client peers, just at a higher IP. Herald lives on its own dedicated `10.7.0.0/24` subnet, keeping its traffic cleanly separated from the client peer range. Both connect to pfSense as standard peers. There is no special site-to-site mode in WireGuard. The protocol is peer-to-peer by design and the routing intent is handled entirely by `AllowedIPs` on each side.
+The `<=====>` links are WireGuard tunnels, all encrypted UDP over port 51820. These two nodes illustrate two valid approaches to how you assign VPS peers. Nexus lives on the same `10.90.0.0/24` tunnel subnet as client peers, just at a higher IP. Herald lives on its own dedicated `10.91.0.0/24` subnet, keeping its traffic cleanly separated from the client peer range. Both connect to pfSense as standard peers. There is no special site-to-site mode in WireGuard. The protocol is peer-to-peer by design and the routing intent is handled entirely by `AllowedIPs` on each side.
 
 The current VLAN layout across the lab:
 
@@ -182,15 +182,15 @@ The current VLAN layout across the lab:
 
 **Lab (VLAN 70)** is the infrastructure segment. Proxmox nodes, internal services, the monitoring stack. The stuff that doesn't need to be on the same segment as personal devices.
 
-WireGuard peers land in their own dedicated tunnel subnet, `10.6.0.0/24`. That subnet doesn't map to any physical VLAN. It's the VPN layer and traffic from it into the rest of the network is controlled entirely by firewall rules on the assigned WireGuard interface. That separation is what makes split-tunnel and full-tunnel templates meaningful rather than cosmetic.
+WireGuard peers land in their own dedicated tunnel subnet, `10.90.0.0/24`. That subnet doesn't map to any physical VLAN. It's the VPN layer and traffic from it into the rest of the network is controlled entirely by firewall rules on the assigned WireGuard interface. That separation is what makes split-tunnel and full-tunnel templates meaningful rather than cosmetic.
 
 ## Setting Up WireGuard on pfSense
 
 WireGuard is a built-in package in pfSense Plus. Navigate to VPN, WireGuard, Tunnels, and add a new tunnel. The settings that matter at creation time are the listen port and the interface address.
 
-I use UDP port 51820, the WireGuard default. The tunnel interface address is `10.6.0.1/24`, which makes pfSense the gateway for all peers on the VPN subnet. Click Generate to create the key pair. Copy that public key somewhere accessible because every peer config you create needs it.
+I use UDP port 51820, the WireGuard default. The tunnel interface address is `10.90.0.1/24`, which makes pfSense the gateway for all peers on the VPN subnet. Click Generate to create the key pair. Copy that public key somewhere accessible because every peer config you create needs it.
 
-After saving the tunnel, assign it as a proper interface. Go to Interfaces, Assignments, add the WireGuard tunnel, and give it a meaningful name. I call mine `WG_VPN`. Enable the interface and set the IPv4 address to `10.6.0.1/24`.
+After saving the tunnel, assign it as a proper interface. Go to Interfaces, Assignments, add the WireGuard tunnel, and give it a meaningful name. I call mine `WG_VPN`. Enable the interface and set the IPv4 address to `10.90.0.1/24`.
 
 The WAN firewall rule comes next. Without it, inbound WireGuard packets get dropped before they reach the tunnel:
 
@@ -216,13 +216,13 @@ I have two templates I use depending on who the peer is and what they need.
 ```ini
 [Interface]
 PrivateKey = <client private key>
-Address = 10.6.0.x/24
-DNS = 10.6.0.1
+Address = 10.90.0.x/24
+DNS = 10.90.0.1
 
 [Peer]
 PublicKey = <pfSense WireGuard public key>
 Endpoint = your.public.ip:51820
-AllowedIPs = 10.6.0.0/24, 192.168.1.0/24, 192.168.70.0/24
+AllowedIPs = 10.90.0.0/24, 10.40.0.0/24, 10.30.0.0/24
 PersistentKeepalive = 25
 ```
 
@@ -233,8 +233,8 @@ The `AllowedIPs` list includes the WireGuard subnet itself and the specific VLAN
 ```ini
 [Interface]
 PrivateKey = <client private key>
-Address = 10.6.0.x/24
-DNS = 10.6.0.1
+Address = 10.90.0.x/24
+DNS = 10.90.0.1
 
 [Peer]
 PublicKey = <pfSense WireGuard public key>
@@ -258,14 +258,14 @@ Interface:   WG_VPN
 Action:      Pass
 Protocol:    Any
 Source:      WireGuard net
-Destination: 192.168.1.0/24
+Destination: 10.40.0.0/24
 Description: WireGuard peers to MAIN VLAN
 
 Interface:   WG_VPN
 Action:      Pass
 Protocol:    Any
 Source:      WireGuard net
-Destination: 192.168.70.0/24
+Destination: 10.30.0.0/24
 Description: WireGuard peers to Lab VLAN
 ```
 
@@ -290,7 +290,7 @@ Each device gets a peer entry in pfSense under VPN, WireGuard, Peers. The requir
 
 ```
 Peer public key:  <client public key>
-Allowed IPs:      10.6.0.x/32
+Allowed IPs:      10.90.0.x/32
 Description:      jdoe-macbook
 ```
 
@@ -365,12 +365,12 @@ chmod 600 /etc/wireguard/private.key
 
 Create the interface config at `/etc/wireguard/wg0.conf`. Each VPS node connects as a standard peer just like any other WireGuard client. The difference is in what `AllowedIPs` contains and which subnet the node's tunnel address sits on.
 
-Nexus sits on the same `10.6.0.0/24` tunnel subnet as regular client peers, just at a higher IP to make its role obvious at a glance:
+Nexus sits on the same `10.90.0.0/24` tunnel subnet as regular client peers, just at a higher IP to make its role obvious at a glance:
 
 ```ini
 [Interface]
 PrivateKey = <Nexus private key>
-Address = 10.6.0.22/24
+Address = 10.90.0.22/24
 ListenPort = 51820
 MTU = 1420
 
@@ -378,24 +378,24 @@ MTU = 1420
 PublicKey = <pfSense public key>
 PresharedKey = <preshared key>
 Endpoint = pfsense.yourdomain.cloud:51820
-AllowedIPs = 192.168.1.0/24, 192.168.20.0/24, 192.168.70.0/24, 10.7.0.0/24
+AllowedIPs = 10.40.0.0/24, 10.60.0.0/24, 10.30.0.0/24, 10.91.0.0/24
 PersistentKeepalive = 25
 ```
 
-Herald runs on its own dedicated `10.7.0.0/24` subnet. Putting it on a separate range keeps Herald's traffic cleanly separated from the client peer range and makes firewall rules and routing easier to reason about. It also uses DNS fallback to Cloudflare and Google alongside the internal resolver so it can resolve both internal and external names regardless of tunnel state:
+Herald runs on its own dedicated `10.91.0.0/24` subnet. Putting it on a separate range keeps Herald's traffic cleanly separated from the client peer range and makes firewall rules and routing easier to reason about. It also uses DNS fallback to Cloudflare and Google alongside the internal resolver so it can resolve both internal and external names regardless of tunnel state:
 
 ```ini
 [Interface]
 PrivateKey = <Herald private key>
-Address = 10.7.0.2/24
-DNS = 192.168.1.1, 1.1.1.1, 8.8.8.8
+Address = 10.91.0.2/24
+DNS = 10.40.0.1, 1.1.1.1, 8.8.8.8
 MTU = 1420
 
 [Peer]
 PublicKey = <pfSense public key>
 PresharedKey = <preshared key>
 Endpoint = pfsense.yourdomain.cloud:51820
-AllowedIPs = 10.7.0.0/24, 192.168.10.0/24, 192.168.20.0/24, 192.168.70.0/24
+AllowedIPs = 10.91.0.0/24, 10.50.0.0/24, 10.60.0.0/24, 10.30.0.0/24
 PersistentKeepalive = 25
 ```
 
@@ -414,21 +414,11 @@ systemctl start wg-quick@wg0
 
 Back in pfSense, add a peer entry for the VPS with its public key. The allowed IPs should include the VPS tunnel address and any subnets on the VPS side that homelab traffic needs to reach. For nodes that are purely outbound clients of the homelab, just the tunnel IP is sufficient.
 
-This is the part where WireGuard is usually a lot cleaner than older VPN setups.
+I didn't have to add a manual static route in pfSense for my setup. I set the peers' `AllowedIPs` and confirmed the traffic went where I expected. There's an easy trap here, though: WireGuard knowing which peer owns an address doesn't tell you whether the operating system will send a packet into the tunnel in the first place.
 
-In my case, I did **not** end up needing to add manual static routes in pfSense for the site-to-site portion. Once the tunnel peers were defined correctly and the appropriate internal networks were listed in `AllowedIPs` on each side, the routing behavior lined up the way it should. That is one of the nicer parts of WireGuard. It tends to make the routing intent much more explicit and much less awkward than the old OpenVPN style of piling on extra route logic until everyone is confused.
+On a single tunnel with multiple peers, `AllowedIPs` tells WireGuard which peer handles a destination routed into that tunnel and which source addresses to accept from that peer. The OS routing table is separate. An address on the directly connected tunnel subnet may already have a route. A remote LAN behind a peer still needs a route in pfSense, whether you add it yourself or learn it dynamically. See [Netgate's WireGuard routing guide](https://docs.netgate.com/pfsense/en/latest/vpn/wireguard/routing.html) for the assigned-interface and gateway steps if a remote subnet isn't in your routing table.
 
-For these site-to-site peers, think of `AllowedIPs` as both the access list and the routing hint. If pfSense and the VPS peer both know which remote subnets belong across the tunnel, traffic usually follows the right path without extra manual routing.
-
-That said, I would not claim static routes are never needed. In more unusual layouts, especially when you start mixing dedicated tunnel subnets, asymmetric peer definitions, or more complex downstream networks behind a peer, you may still need to define routes manually under **System > Routing** so pfSense knows exactly where to send a remote range.
-
-The practical takeaway is this:
-
-- start with correct `AllowedIPs` on both sides
-- test traffic in both directions
-- only reach for manual static routes if the routing still is not behaving after the peer definitions are correct
-
-That is very different from older VPN guidance where adding routes was almost assumed from the beginning.
+My checklist is short: check the route to the actual destination, check `AllowedIPs` on both peers, then test the firewall rules and return path. A recent handshake is nice to see, but it can't tell you whether your packets made it to the other LAN.
 
 ### Verifying the Tunnel
 
@@ -448,7 +438,7 @@ interface: wg0
 
 peer: <pfSense public key>
   endpoint: your.pfsense.ip:51820
-  allowed ips: 192.168.1.0/24, 192.168.20.0/24, 192.168.70.0/24, 10.7.0.0/24
+  allowed ips: 10.40.0.0/24, 10.60.0.0/24, 10.30.0.0/24, 10.91.0.0/24
   latest handshake: 8 seconds ago
   transfer: 1.23 GiB received, 456 MiB sent
 ```
@@ -458,22 +448,22 @@ A handshake timestamp within the last few minutes means the tunnel is live. If l
 From pfSense, ping the Nexus tunnel IP:
 
 ```bash
-ping 10.6.0.22
+ping 10.90.0.22
 ```
 
 Or the Herald tunnel IP:
 
 ```bash
-ping 10.7.0.2
+ping 10.91.0.2
 ```
 
 From either VPS, ping a homelab host to confirm the return path works:
 
 ```bash
-ping 192.168.1.1
+ping 10.40.0.1
 ```
 
-If both directions work, routing is correct. If one direction works and the other does not, the first thing I would check is `AllowedIPs` on both sides before assuming you need manual static routes. In most WireGuard setups, especially clean point-to-point or site-to-site peer definitions like this, that is where the problem usually lives.
+If both tests work, you've verified reachability between those two hosts. Test from the actual source VLAN to each remote service you need. If one direction fails, look at the route selection, the return route, `AllowedIPs`, and the firewall rules rather than treating a handshake as the end of the test.
 
 ### Aliases That Save Sanity
 
@@ -488,8 +478,8 @@ alias wgrestart='sudo wg-quick down wg0 && sudo wg-quick up wg0'
 alias wgenable='sudo systemctl enable --now wg-quick@wg0'
 alias wgdisable='sudo systemctl disable --now wg-quick@wg0'
 alias wgstatus='sudo systemctl status wg-quick@wg0'
-alias wgpinghome='ping 10.6.0.1'
-alias wgpinglan='ping 192.168.1.1'
+alias wgpinghome='ping 10.90.0.1'
+alias wgpinglan='ping 10.40.0.1'
 alias wgmyip='curl -4 ifconfig.me'
 alias wgmyip6='curl -6 ifconfig.me'
 ```
@@ -505,7 +495,7 @@ WireGuard adds overhead to each packet which reduces the effective MTU inside th
 The standard starting point is 1420 on both ends. It's already in the VPS config above. On pfSense it's set in the interface assignment configuration for the WireGuard interface. If you're running over a connection with an already-reduced MTU, like PPPoE or certain cloud provider uplinks, you may need to go lower. Test with large pings to find the ceiling:
 
 ```bash
-ping -M do -s 1400 192.168.1.1
+ping -M do -s 1400 10.40.0.1
 ```
 
 If that returns fragmentation errors but smaller packet sizes succeed, reduce the MTU until it works cleanly.
@@ -514,13 +504,9 @@ If that returns fragmentation errors but smaller packet sizes succeed, reduce th
 
 Doing this manually for three peers is fine. Doing it for ten is tedious and error-prone. The full role lives in my private `ops_automation` repo on Gitea, but everything you need to replicate it is here.
 
-One prerequisite worth calling out first: the Ansible role talks to pfSense via its REST API, which means you need [pfSense-pkg-RESTAPI](https://pfrest.org/) installed on your pfSense instance. It is not available in the pfSense package manager, including on pfSense Plus, so you install it manually from the shell. SSH into pfSense and run the one-liner from the [quickstart](https://github.com/pfrest/pfSense-pkg-RESTAPI#quickstart):
+One prerequisite worth calling out first: my Ansible role targets the community [pfSense-pkg-RESTAPI](https://pfrest.org/), not Netgate's official API. This package now has a planned end of life. For an existing install, use the [upstream compatibility table and edition-specific instructions](https://github.com/pfrest/pfSense-pkg-RESTAPI#quickstart) and match the package to your exact pfSense release. Don't run an unversioned `pkg add` against a firewall you depend on. For a new deployment, review the upstream migration guidance, confirm the WireGuard endpoints you need, and budget for changes to the role rather than assuming the two APIs are interchangeable.
 
-```bash
-pkg add https://github.com/pfrest/pfSense-pkg-RESTAPI/releases/latest/download/pfSense-pkg-RESTAPI.pkg
-```
-
-Once installed the REST API is available at `https://your-pfsense-host/api/v2/` and includes full WireGuard peer management endpoints. The role uses that API to register new peers directly in pfSense without you touching the GUI.
+On the community API build I used, the role registers peers through the WireGuard endpoints under `/api/v2/`. Keep the API on a private management path and use scoped permissions. As noted below, some setups still leave an **Apply Changes** prompt in the GUI.
 
 **Why an Ansible role and not wg-portal**
 
@@ -577,13 +563,13 @@ wireguard:
   pfsense_endpoint: "pfsense.yourdomain.cloud:51820"
   keepalive: 25
   generate_psk: true
-  dns_servers: "192.168.1.1, 1.1.1.1, 8.8.8.8"
+  dns_servers: "10.40.0.1, 1.1.1.1, 8.8.8.8"
   vpn_subnet_base: "10.6.0"
-  vpn_subnet_cidr: "10.6.0.0/24"
+  vpn_subnet_cidr: "10.90.0.0/24"
   vpn_ip_start: 2
   vpn_peer_mask: 24
   allowed_ips:
-    split: "10.6.0.0/24, 192.168.1.0/24, 192.168.10.0/24, 192.168.20.0/24, 192.168.70.0/24"
+    split: "10.90.0.0/24, 10.40.0.0/24, 10.50.0.0/24, 10.60.0.0/24, 10.30.0.0/24"
     full: "0.0.0.0/0, ::/0"
 ```
 

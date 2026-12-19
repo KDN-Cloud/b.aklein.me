@@ -4,6 +4,7 @@ layout: post
 promote_deployonfriday: true
 title: "I Banned Myself From My Own Server and Had to Use the VPS Console to Get Back In"
 date: 2026-06-20
+lastmod: 2026-12-19
 author: AK
 description: "A CrowdSec war story: how I got locked out of my own VPS during parser testing, what the recovery looked like, and the DDNS-based trusted IP allowlist setup that makes sure it never happens again."
 tags:
@@ -60,7 +61,7 @@ Once I was in through the console I deleted the decision from GateKeeper:
 
 ```bash
 # From inside the lab, SSH to GateKeeper
-ssh 192.168.70.84   # your LAPI host
+ssh 10.30.0.84   # your LAPI host
 
 docker exec crowdsec cscli decisions list
 docker exec crowdsec cscli decisions delete --ip <your-home-ip>
@@ -83,14 +84,14 @@ filter: "1 == 1"
 whitelist:
   reason: "Trusted lab infrastructure"
   ip:
-    - "192.168.70.84"    # crowdsec LAPI host (GateKeeper)
+    - "10.30.0.84"    # crowdsec LAPI host (GateKeeper)
   cidr:
-    - "192.168.70.0/24"  # lab VLAN
-    - "192.168.10.0/24"  # main VLAN
-    - "10.69.0.0/24"     # WireGuard mesh
+    - "10.30.0.0/24"  # lab VLAN
+    - "10.50.0.0/24"  # main VLAN
+    - "10.92.0.0/24"     # WireGuard mesh
 ```
 
-Use whatever your actual VLANs and infrastructure IPs are. The `filter: "1 == 1"` means it evaluates every event, checking the source against your trusted list before scenarios run.
+Use only the sources you are prepared to exclude from detection. The parser checks the source before scenarios run. It does not remove an active ban or cover decisions arriving through every other source. If you manage static IPs or ranges on a shared LAPI, also look at [CrowdSec's centralized allowlists](https://docs.crowdsec.net/docs/local_api/centralized_allowlists/).
 
 This covers your static infrastructure. Your home IP is a different story.
 
@@ -100,20 +101,30 @@ This covers your static infrastructure. Your home IP is a different story.
 
 Hardcoding a home IP in a whitelist is a bad idea unless your ISP gives you a static address. Mine doesn't. The IP rotates, and when it does, the hardcoded entry is wrong and you're exposed again.
 
-The fix is to not hardcode it at all. I use DDNS for my home connection, with `pfsense.yourdomain.com` resolving to whatever my current residential IP is. In Ansible `group_vars`, I resolve the DDNS hostname at playbook run time:
+I use a DNS-only DDNS record for my home connection. In Ansible `group_vars`, I resolve it at playbook time. The [dig lookup](https://docs.ansible.com/projects/ansible/latest/collections/community/general/dig_lookup.html) needs the `community.general` collection and Python's `dnspython` on the controller:
 
+{% raw %}
 ```yaml
 # group_vars/all/crowdsec.yml
-crowdsec_trusted_home_ip: "{{ lookup('community.general.dig', 'pfsense.yourdomain.com') }}"
+crowdsec_trusted_home_ip: "{{ lookup('community.general.dig', 'home.example.com', qtype='A', fail_on_error=true, real_empty=true) }}"
 ```
+{% endraw %}
 
-This gets resolved fresh every time the playbook runs, so the whitelist stays accurate automatically. If your ISP rotated your IP last Tuesday, the next time you run `ansible-playbook playbooks/crowdsec.yml` it picks up the new one.
+The value is only refreshed when the playbook runs, subject to DNS caching. Use a name with one A record for this example. Fail the deployment if there isn't one valid IPv4 address rather than rendering an empty value or trusting the wrong IP.
 
-The Ansible task that writes the whitelist file uses this variable:
+The corresponding tasks validate and deploy the file:
 
+{% raw %}
 ```yaml
+- name: Require one valid IPv4 address from DDNS
+  ansible.builtin.assert:
+    that:
+      - crowdsec_trusted_home_ip is string
+      - crowdsec_trusted_home_ip is match('^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$')
+      - crowdsec_trusted_home_ip.split('.') | map('int') | max <= 255
+
 - name: Deploy trusted IP whitelist
-  template:
+  ansible.builtin.template:
     src: trusted-ips-whitelist.yaml.j2
     dest: "{{ crowdsec_config_dir }}/parsers/s02-enrich/user/trusted-ips-whitelist.yaml"
     owner: "{{ ansible_user }}"
@@ -121,9 +132,11 @@ The Ansible task that writes the whitelist file uses this variable:
     mode: "0644"
   notify: restart crowdsec
 ```
+{% endraw %}
 
-And the Jinja template includes the home IP alongside the static entries:
+The Jinja template includes the home IP alongside the static entries:
 
+{% raw %}
 ```yaml
 name: user/trusted-ips-whitelist
 description: "Whitelist trusted infrastructure IPs"
@@ -131,13 +144,14 @@ filter: "1 == 1"
 whitelist:
   reason: "Trusted lab infrastructure"
   ip:
-    - "192.168.70.84"
+    - "10.30.0.84"
     - "{{ crowdsec_trusted_home_ip }}"
   cidr:
-    - "192.168.70.0/24"
-    - "192.168.10.0/24"
-    - "10.69.0.0/24"
+    - "10.30.0.0/24"
+    - "10.50.0.0/24"
+    - "10.92.0.0/24"
 ```
+{% endraw %}
 
 Run it fleet-wide:
 

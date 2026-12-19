@@ -241,14 +241,14 @@ One thing that tripped me up: on some hosts, rsyslog was not forwarding `sshd-se
 The typical rsyslog config for forwarding auth logs to a central syslog target is:
 
 ```
-auth,authpriv.*  @@192.168.70.84:514
+auth,authpriv.*  @@10.30.0.84:514
 ```
 
 That forwards by facility. The `auth` and `authpriv` facilities cover standard authentication messages. In most cases that includes `sshd-session` events. But if you are running a tighter rsyslog config, or if the facility tagging on your distro does not include `sshd-session` entries under `auth`, you may need an explicit program-based rule alongside it:
 
 ```
-auth,authpriv.*                         @@192.168.70.84:514
-if $programname == 'sshd-session' then  @@192.168.70.84:514
+auth,authpriv.*                         @@10.30.0.84:514
+if $programname == 'sshd-session' then  @@10.30.0.84:514
 ```
 
 The second rule catches any `sshd-session` events that slip through the facility filter and forwards them directly by program name. This matters in my setup because those same log lines are also flowing into Graylog for SIEM visibility, and I want the forwarding to be consistent regardless of how a particular distro or kernel version handles the auth facility tagging.

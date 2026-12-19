@@ -3,6 +3,7 @@ layout: post
 toc: true
 title: "Ditching Linktree: Host Your Own Link Hub on GitHub Pages"
 date: 2026-06-07
+lastmod: 2026-12-19
 author: AK
 promote_deployonfriday: true
 description: >
@@ -42,7 +43,7 @@ Linktree works. I'm not going to pretend it doesn't. You sign up, you paste in s
 
 What Linktree doesn't give you is control. You're on their platform, under their branding, subject to their pricing tier if you want anything beyond the basics, and your links are living in someone else's database. For me personally, that's just not how I build things. Everything I can reasonably own and self-host, I do. A links page is not a complex infrastructure problem. It's a static HTML file. There's no reason to outsource it.
 
-So I built my own. It runs at [links.aklein.pro](https://links.aklein.pro), served free off GitHub Pages, custom domain, no subscription, no platform dependency.
+So I built my own. It's a static page on GitHub Pages at `linktree.aklein.pro` with [links.aklein.pro](https://links.aklein.pro) as an alias. There's no separate link-page subscription, and I can take the same HTML and CSS to another host.
 
 Here's how to do the same thing.
 
@@ -106,7 +107,7 @@ GitHub Pages will host this for free. The deployment model is dead simple: push 
 
 A few notes on setup that aren't immediately obvious:
 
-**Personal vs. Organization repositories** behave slightly differently. My linktree lives under the KDN-Cloud GitHub organization, not my personal account. For an org it works the same way. Enable it in repo Settings → Pages, set the source branch (`master`, root directory), and GitHub handles the rest.
+My link page lives under a GitHub organization. In repo Settings → Pages, select **Deploy from a branch**, then choose the branch and folder where your `index.html` lives. The branch doesn't have to be named `master`.
 
 **The Pages settings screen** is where you confirm your custom domain and verify DNS. You'll see a green "DNS check successful" once everything is wired up correctly. Until then GitHub will show a warning, which is normal since DNS propagation takes a few minutes. Monitor worldwide propagation at [DNSChecker.org](https://dnschecker.org).
 
@@ -122,9 +123,7 @@ This file does one job: tells GitHub Pages what custom domain to answer for. The
 linktree.aklein.pro
 ```
 
-No `https://`, no trailing slash. Push it and GitHub Pages picks it up automatically and pre-populates the custom domain field in the Pages settings UI.
-
-If you change your domain later, update this file and push.
+No `https://`, no trailing slash. Set the domain in **Settings → Pages** before pointing your DNS record at GitHub. For branch publishing, saving the setting creates or updates the `CNAME` file on the source branch. GitHub's [custom-domain instructions](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site) also cover domain verification and the different behavior for Actions publishing.
 
 ## DNS Setup: The Custom Domain Gotcha
 
@@ -163,17 +162,17 @@ For an apex domain (`yourdomain.com` with no subdomain), use `A` records pointin
 
 **SEO and meta tags** are handled by the generator's Page Setup tab. Fill in the fields, copy the output, paste it into the `<head>` of your `index.html`. The meta tag block covers primary description, canonical URL, Open Graph (title, description, image with dimensions, profile type, first/last name, username), and Twitter Card. The JSON-LD block generates a `ProfilePage` schema with a nested `Person` entity including job title, bio, `sameAs` profile URLs, `worksFor` organization, and address. Both outputs are independently copyable.
 
-**Google Analytics** is included in the template via two script tags at the bottom of the `<head>`. I keep it because I genuinely want to know who's landing on my links page — where they're coming from, what they're clicking, whether anyone is actually finding it. It's a static HTML file with no backend, so GA4 is the only way to get that visibility. If you don't want analytics, delete both script tags and the `gtag.js` file from the repo root. The page works fine without them.
+**Google Analytics** is optional. I use it to see which links people click, but a static site can use other analytics services or none at all. If you don't want it, remove the analytics script references. The page works fine without them.
 
 ## The Alias Domain
 
-My links page lives at `linktree.aklein.pro` as the canonical URL, but `links.aklein.pro` points to the same place. GitHub Pages serves one domain per repo, so the second one is a redirect rule at your DNS provider: `links.aklein.pro/*` to `https://linktree.aklein.pro/$1` with a 301. Most DNS providers support this natively — Cloudflare calls it a Redirect Rule and it takes about thirty seconds to set up.
+My links page uses `linktree.aklein.pro` as its canonical URL. For a separate alias, use an HTTP redirect, not just a DNS CNAME. If you use Cloudflare Redirect Rules, proxy the alias so Cloudflare receives the request, and keep the GitHub Pages hostname's records DNS-only during verification. Test that the alias redirects to the same path on the canonical site.
 
 ## What This Costs
 
 Nothing. GitHub Pages is free for public repositories. The only costs are whatever you already pay for your domain and DNS. If you're on Cloudflare's free tier, that's zero.
 
-Compare that to Linktree's paid plans: Starter runs $8/month ($6 annually), Pro is $15/month ($12 annually), and Premium hits $35/month ($30 annually). SEO settings — the thing that makes your page actually discoverable — are locked behind Pro. That's $12/month minimum just to control your own meta description on a page that's essentially a list of links.
+Linktree still offers a [free plan and paid tiers](https://linktr.ee/s/pricing). The comparison that mattered to me was control: editing my own HTML gives me the metadata and branding I want without tying those decisions to a pricing tier.
 
 ## The End State
 

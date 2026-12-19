@@ -4,6 +4,7 @@ promote_deployonfriday: true
 title: "CrowdSec Web UI Now Has Native OIDC. Here's How to Wire It Into Authentik."
 toc: true
 date: 2026-06-29
+lastmod: 2026-12-19
 author: AK
 description: "How I configured CrowdSec Web UI's new native OIDC authentication with Authentik, including the OAuth2/OpenID provider setup, the volume mount gotcha that wipes your config on every redeploy, and enabling the Prometheus Metrics page end to end."
 tags:
@@ -141,7 +142,7 @@ Bind a group in the **Policy/Group/User Bindings** tab if you want to restrict w
 
 Once the application is saved, go back to the provider detail page. The Client ID, Client Secret, and the auto-generated issuer URL are all visible there. That is where you grab the values you will need on the crowdsec-web-ui Settings page.
 
-![Authentik provider settings for CrowdSec Web UI]({{ site.baseurl }}/assets/images/authentik-provider-crowdsec.png)
+The Authentik provider page lists both the issuer and the discovery document. Use the issuer ending in `/application/o/<slug>/` in CrowdSec Web UI, not the longer URL ending in `/.well-known/openid-configuration`.
 
 ---
 
@@ -167,7 +168,7 @@ If that returns a JSON blob with `authorization_endpoint`, `token_endpoint`, and
 
 ## Update Your Compose Stack
 
-Here is the full updated service block. The key addition is `CROWDSEC_PROMETHEUS_URL`, plus the volume mount that keeps your data alive across redeploys.
+Here's the UI service to add under `services:` in the hub's Compose file. The key additions are the metrics URL and the data mount. Use the LAPI port inside the Docker network, not the port published on the host.
 
 ```yaml
   crowdsec-ui:
@@ -176,9 +177,9 @@ Here is the full updated service block. The key addition is `CROWDSEC_PROMETHEUS
     restart: unless-stopped
     environment:
       # CrowdSec LAPI
-      - CROWDSEC_URL=http://crowdsec:8888
+      - CROWDSEC_URL=http://crowdsec:8080
       - CROWDSEC_USER=crowdsec-ui
-      - CROWDSEC_PASSWORD=your-password-here
+      - CROWDSEC_PASSWORD=${CROWDSEC_UI_PASSWORD:?Set the UI machine password}
 
       # AUTH_ENABLED=true is the default for new installs — only needed
       # if migrating from an older version that predates dashboard auth
@@ -188,7 +189,7 @@ Here is the full updated service block. The key addition is `CROWDSEC_PROMETHEUS
       - CROWDSEC_PROMETHEUS_URL=http://crowdsec:6060/metrics
 
     ports:
-      - "8181:3000"
+      - "127.0.0.1:8181:3000"
     volumes:
       - /home/user/crowdsec/crowdsec-ui:/app/data
     networks:
@@ -201,7 +202,7 @@ networks:
     driver: bridge
 ```
 
-Notice I am not setting the OIDC vars in the compose file. The Settings UI handles them and the database-saved values take precedence over env vars anyway. Pick one place and stick to it. I configure OIDC through the UI.
+Notice I am not setting the OIDC vars in the Compose file. I configure OIDC through the UI and persist its data directory. This binds the web port only on the Docker host. If your reverse proxy runs in another container, share a private Docker network and proxy to the container directly rather than changing the port to a public binding.
 
 Create the data directory before you bring the stack up:
 
@@ -242,8 +243,6 @@ docker compose up -d crowdsec-ui
 Hit the UI in the browser. Because this is a new install, auth is enabled by default and you will land on a setup page to create the first local administrator account. Go through it. This local account is your break-glass fallback. Keep it.
 
 Once you are logged in, go to **Settings** and scroll down to the **OIDC (SSO)** section.
-
-![CrowdSec Web UI OIDC seettings]({{ site.baseurl }}/assets/images/CrowdSec-Web-UI-OIDC.png)
 
 Fill in:
 
@@ -291,7 +290,7 @@ docker compose restart crowdsec
 Verify the endpoint is up before moving on:
 
 ```bash
-curl http://192.168.70.84:6060/metrics | head -20
+curl http://10.30.0.84:6060/metrics | head -20
 ```
 
 You should see lines like `cs_lapi_bouncer_requests_total` and `cs_lapi_machine_requests_total`. If the endpoint is not responding, check that port `6060` is published in your CrowdSec service compose definition.
@@ -338,7 +337,7 @@ If you are running Prometheus separately and want to scrape CrowdSec into Grafan
     scrape_interval: 30s
     metrics_path: /metrics
     static_configs:
-      - targets: ['192.168.70.84:6060']
+      - targets: ['10.30.0.84:6060']
         labels:
           instance: 'gatekeeper-crowdsec'
           hostname: 'gatekeeper'
@@ -352,13 +351,13 @@ Use the host IP here, not the Docker service name, since Prometheus runs outside
 
 Once the LAPI config and the env var are both in place, the Metrics page populates on the next refresh cycle.
 
-![CrowdSec Web UI metrics page]({{ site.baseurl }}/assets/images/CrowdSec-Web-UI-metrics.png)
+I check that the expected machine and bouncer counters move after a refresh. API request counts show polling or use, not proof that enforcement worked. Verify remediation on a controlled test client separately.
 
 ---
 
 ## A Note on the README Versions
 
-One thing worth knowing: the GitHub releases and the `main` branch README can be out of sync. The OIDC and auth features landed in the app before the release README caught up. If you pull the latest image and the README on the tagged release still says "this app has no built-in authentication," that is why. Check `main` branch directly when in doubt.
+The OIDC and auth features landed while the docs were catching up. Check the [release notes for the tag you're running](https://github.com/TheDuffman85/crowdsec-web-ui/releases), rather than assuming the default branch describes an older image. Keep a local admin login while testing SSO in a separate browser session. For ongoing use I would pin a tested release and back up `/app/data` before upgrading.
 
 ---
 

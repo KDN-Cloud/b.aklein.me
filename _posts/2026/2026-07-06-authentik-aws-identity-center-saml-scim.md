@@ -4,8 +4,9 @@ toc: true
 promote_deployonfriday: true
 title: "Connecting Authentik to AWS Identity Center with SAML and SCIM"
 date: 2026-07-06
+lastmod: 2026-12-19
 author: AK
-description: "A real account of wiring Authentik into AWS Identity Center as an external IdP using SAML for authentication and SCIM for user and group provisioning, including the frustrating CSRF issue that blocked everything until I added the correct AWS regional endpoint."
+description: "How I wired Authentik into AWS IAM Identity Center with SAML login and SCIM provisioning, including NameID mapping, permission sets, and how I diagnosed a CSRF error."
 tags:
   - authentik
   - authentik-sso
@@ -125,7 +126,7 @@ Getting Authentik wired into AWS Identity Center took me longer than it should h
 
 This post covers the full setup: SAML for authentication, SCIM for user and group provisioning, and the `AUTHENTIK_CSRF_TRUSTED_ORIGINS` fix that finally made everything work.
 
-The [official Authentik integration guide for AWS](https://integrations.goauthentik.io/cloud-providers/aws/) is a reasonable starting point and covers the basic provider and application wiring. What it does not cover is the CSRF trusted origins requirement or the NameID and SCIM username alignment issue tracked in [GitHub issue #4554](https://github.com/goauthentik/authentik/issues/4554). This post fills those gaps.
+Start with the [current Authentik integration guide for AWS](https://integrations.goauthentik.io/cloud-providers/aws/). It now covers the mapping that aligns the SAML NameID with the SCIM username. The CSRF problem below is a troubleshooting case from my setup, not a prerequisite.
 
 This is part of an ongoing Authentik series on AK // SYS LOG. The foundation post is [Authentik SSO: Replacing Every Password Prompt in My Homelab](https://b.aklein.me/2026/07/05/authentik-sso-homelab.html).
 
@@ -144,11 +145,11 @@ Both get wired together through a single Authentik application.
 
 ---
 
-## The CSRF Problem (Read This First)
+## The CSRF Problem I Hit
 
 Before getting into the setup steps, I want to call out the thing that cost me the most time.
 
-SCIM provisioning from AWS Identity Center to Authentik kept failing. Users were not syncing. The SCIM test in AWS would return errors. I went through the provider config multiple times, checked the token, verified the endpoint URL, and could not find anything wrong.
+While I was setting up provisioning, I was getting 403 errors in Authentik. I checked the SCIM configuration, then separated two things I had been treating as one: browser requests to Authentik and the SCIM calls from Authentik to AWS.
 
 The actual problem was a missing entry in `AUTHENTIK_CSRF_TRUSTED_ORIGINS`.
 
@@ -164,22 +165,18 @@ That line makes the fix obvious once you see it. The AWS regional SSO endpoint w
 docker logs authentik-server 2>&1 | grep -i csrf
 ```
 
-When AWS Identity Center makes SCIM requests to Authentik, those requests originate from AWS's regional SSO infrastructure. Authentik's CSRF protection does not recognize that origin by default and rejects the requests. The fix is adding the AWS regional SSO endpoint for your Identity Center region to the trusted origins list in your Authentik environment config.
+That log is evidence of a referer check on a request to Authentik. It isn't evidence that AWS calls an Authentik SCIM endpoint. Authentik is the SCIM client here; the URL and token are issued by AWS. If provisioning alone is broken, check Authentik's SCIM task logs and the AWS endpoint and token before changing the browser trust policy.
 
-For us-east-1:
+If you can reproduce the same browser-side 403 and have verified that specific origin belongs to your sign-in flow, this is the setting I used. Don't add a wildcard or copy my region just because your SCIM job is failing:
 
 ```bash
 AUTHENTIK_CSRF_TRUSTED_ORIGINS="https://auth.lab.example.com,https://us-east-1.sso.signin.aws"
 ```
 
-The regional URL format is always `https://<region>.sso.signin.aws`. Replace the region with wherever your AWS Identity Center instance lives. If your Identity Center is in us-west-2, it would be `https://us-west-2.sso.signin.aws`, respectively.
-
-Without this, SCIM appears to be configured correctly but quietly fails. Once I added it and restarted the Authentik server container, SCIM started syncing immediately.
-
-Add it to your `.env` file and restart:
+Pass the value into the relevant container environments using your Compose `env_file` or `environment` configuration. A project `.env` used only for interpolation does not automatically inject the variable. Recreate the services so they pick up the environment change:
 
 ```bash
-docker compose restart server worker
+docker compose up -d server worker
 ```
 
 ---
@@ -192,7 +189,7 @@ In the AWS Console go to **IAM Identity Center > Settings > Identity source**. C
 
 AWS will give you two things you need:
 
-- **IdP sign-in URL**: this is the AWS portal URL your users will hit. Copy it, you will use it as the Launch URL in Authentik.
+- **AWS access portal URL**: the user-facing AWS URL to use as the Authentik application Launch URL. This is not the IdP sign-in endpoint from Authentik's metadata.
 - **Service provider metadata**: download this XML file or copy the individual values:
   - **ACS URL** (Assertion Consumer Service URL)
   - **Entity ID / Issuer**
@@ -201,7 +198,7 @@ Keep these handy. You will paste them into Authentik shortly.
 
 AWS will also ask you to upload the IdP metadata from Authentik. You can come back to this step once the Authentik SAML provider is configured.
 
-For SCIM, stay in **IAM Identity Center > Settings** and find the **Automatic provisioning** section. Enable it. AWS will generate a **SCIM endpoint URL** and an **access token**. Copy both. The token is only shown once.
+For [automatic provisioning](https://docs.aws.amazon.com/singlesignon/latest/userguide/provision-automatically.html), stay in **IAM Identity Center > Settings** and enable it. AWS gives you a **SCIM endpoint URL** and an **access token**. Store the token securely when it is shown, and rotate it before its one-year expiry.
 
 ---
 
@@ -242,6 +239,7 @@ Fill in:
 - **Name**: something like `AWS SCIM`
 - **URL**: paste the SCIM endpoint URL from AWS Identity Center
 - **Token**: paste the access token from AWS
+- **Compatibility Mode**: `AWS`
 - **Verify SSL**: enabled
 
 Under **User filtering**, set the property mappings to control which attributes get synced.
@@ -263,7 +261,7 @@ Fill in:
 - **Name**: `AWS Identity Center`
 - **Slug**: `aws-identity-center`
 - **Provider**: select the SAML provider you created
-- **Launch URL**: paste the AWS IdP sign-in URL from earlier
+- **Launch URL**: paste the AWS access portal URL from earlier
 - **Backchannel Providers**: select the SCIM provider
 
 The backchannel provider field is the part that is not obvious from the docs. It is on the application, not on either provider. This is how Authentik knows to run SCIM provisioning whenever users or groups are assigned to this application.
@@ -305,7 +303,7 @@ If the login fails at step 3 or 4, the most common causes are:
 
 **Name ID format mismatch.** AWS Identity Center expects Email format for the Name ID. Confirm both the Name ID Policy and the Name ID Property Mapping in the Authentik SAML provider are set to Email.
 
-**CSRF error on SCIM.** If authentication works but users are not provisioning, go back to the `AUTHENTIK_CSRF_TRUSTED_ORIGINS` fix at the top of this post.
+**Provisioning fails while login works.** Check the SCIM task status, endpoint and token expiry, supported attributes, and user filters. Only revisit the trusted-origin setting if you reproduced the separate browser-side CSRF error.
 
 **NameID and SCIM username mismatch.** This one is tracked in [GitHub issue #4554](https://github.com/goauthentik/authentik/issues/4554) and is worth knowing about. AWS Identity Center uses the NameID from the SAML assertion to match an authenticated user to a provisioned SCIM user. If your NameID policy is set to Email in the SAML provider but your SCIM provider is mapping `userName` to something other than email, AWS cannot match them and login will fail even though both the SAML assertion and the SCIM user exist. Make sure the `userName` attribute in your SCIM property mappings resolves to the same email address that the SAML NameID sends.
 
@@ -323,12 +321,4 @@ Once assigned, users in that group will see the account in their AWS access port
 
 ## The Thing That Would Have Saved Me Hours
 
-The `AUTHENTIK_CSRF_TRUSTED_ORIGINS` variable is mentioned in the Authentik docs if you know to look for it, but it is not in the AWS Identity Center integration guide and it is not in the error messages you see when SCIM fails because of it. You just get silent provisioning failures.
-
-If you are setting this up fresh, add the variable before you even test SCIM for the first time:
-
-```bash
-AUTHENTIK_CSRF_TRUSTED_ORIGINS="https://auth.lab.example.com,https://us-east-1.sso.signin.aws"
-```
-
-Adjust the region to match your Identity Center instance. That is it. Everything else in the setup is straightforward once you know where the pieces go.
+I would test one user all the way through before moving the rest of the directory. Check that the SCIM task actually created the user, compare its AWS username with the SAML NameID, then verify the group has a permission set on the right account. Those are three different checks. I lost time treating a successful login prompt as proof that all three were good.

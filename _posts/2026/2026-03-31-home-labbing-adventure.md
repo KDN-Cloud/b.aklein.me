@@ -41,7 +41,7 @@ Most of my domains are managed through **Cloudflare DNS**, which makes handling 
 
 For one public-facing communication service, I use **cloudflared** to run a Cloudflare Tunnel. No open inbound ports on the firewall, no exposed public IP — the tunnel originates from inside the network and Cloudflare handles the public side. It's a clean way to selectively expose something without touching the broader network posture.
 
-On the static site side, a few things run on **Cloudflare Workers** — this blog included, via GitHub Pages, but other lightweight static projects live entirely on Workers with no origin server needed. Fast, free at small scale, and zero maintenance overhead.
+This blog is built with Jekyll and published on GitHub Pages. Some of my other lightweight projects use Cloudflare Workers directly. Those are separate deployments.
 
 ## WireGuard for the Family
 

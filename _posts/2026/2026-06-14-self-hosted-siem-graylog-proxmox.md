@@ -4,7 +4,7 @@ toc: true
 promote_deployonfriday: true
 title: "How I Built a Homelab SIEM with Graylog on Proxmox"
 date: 2026-06-14
-lastmod: 2026-06-14
+lastmod: 2026-12-19
 author: AK
 description: "A full step-by-step guide to running Graylog 7.x + OpenSearch + MongoDB on a Proxmox VM with Docker Compose, NFS-backed storage, fleet-wide rsyslog forwarding via Ansible, GELF container logging, and a reverse proxy entry point. Every gotcha I hit, including source IP loss through Docker NAT, MongoDB NFS crash loops, and the Graylog 7.x Setup mode trap, documented so you don't have to debug them yourself."
 tags:
@@ -111,13 +111,13 @@ tags:
   - security-monitoring
 ---
 
-> **What you're building:** A production-grade centralized log management and SIEM stack running Graylog 7.x + OpenSearch + MongoDB inside Docker on a Proxmox VM, with fleet-wide rsyslog forwarding, GELF container logging, NFS-backed storage, and a reverse proxy entry point. By the end, every node in your lab ships logs to one place, and you'll actually know what's happening across your infrastructure for the first time.
+> **What you're building:** A single-node Graylog 7.x, OpenSearch, and MongoDB stack on a Proxmox VM, with rsyslog and GELF inputs behind a private network. This is my homelab layout, not a high-availability or hardened production deployment.
 
 I ran this lab blind for longer than I'd like to admit. Back in 2012 I had a VPS running Splunk Enterprise with a couple forwarders. Centralized logging was just part of the setup. When that VPS got sunset, I never replaced it. For years it was just Grafana dashboards for metrics and a lot of SSH-ing into nodes one at a time playing detective when something broke. When I finally stood up Graylog, I had 13 nodes reporting in within a few hours. The first thing I saw was a pfSense firewall block storm that had apparently been running for who knows how long. That alone was worth the setup time.
 
 This guide covers every gotcha I hit: the MongoDB NFS crash loop, the Docker NAT source IP problem, the Graylog 7.x input activation trap that makes logs silently disappear, and the Proxmox-specific rsyslog situation nobody documents. Skip to what you need or follow it top to bottom.
 
-> **Before you copy anything:** I left my real lab patterns in here on purpose so the examples stay grounded. If you see `192.168.70.22`, that is my Graylog host. If you see `10.0.0.x`, `logs.domain.cloud`, or a sample NFS path, swap those for whatever matches your environment.
+> **Before you copy anything:** The addresses and host labels in this guide are examples. The image tags reflect the checked deployment configuration, not necessarily the newest releases. Check [Graylog's compatibility matrix](https://go2docs.graylog.org/current/downloading_and_installing_graylog/compatibility_matrix.htm) and release notes before changing any of the three versions.
 
 ---
 
@@ -130,7 +130,7 @@ This guide covers every gotcha I hit: the MongoDB NFS crash loop, the Docker NAT
     class="diagram-image">
 </figure>
 
-My Debian and Ubuntu VPS nodes follow the same `rsyslog` pattern as the rest of the fleet. Boxes like `nexus-node` and `herald` forward `*.* @@192.168.70.22:5140;RSYSLOG_SyslogProtocol23Format` over a site-to-site WireGuard tunnel so Graylog can stay internal-only and still ingest remote system logs cleanly.
+My Debian and Ubuntu VPS nodes follow the same `rsyslog` pattern as the rest of the fleet. Those hosts forward `*.* @@10.30.0.25:5140;RSYSLOG_SyslogProtocol23Format` over a site-to-site WireGuard tunnel so Graylog can stay internal-only and still ingest remote system logs cleanly.
 
 **Why split storage?**
 OpenSearch and Graylog journal data live on an NFS share from my UniFi UNAS Pro. These are high-volume paths, and I would rather let that storage array absorb the churn than burn up VM disk on the Graylog box. MongoDB holds only Graylog's *configuration* (dashboards, inputs, stream rules), not log data, so it stays on a local named volume. MongoDB has a documented incompatibility with NFS due to file locking. Don't fight it.
@@ -142,7 +142,7 @@ OpenSearch and Graylog journal data live on an NFS share from my UniFi UNAS Pro.
 - Proxmox host with a spare VM slot
 - A modern x86_64 Linux guest for the Graylog VM
 - Ubuntu 22.04 LTS, Ubuntu 24.04 LTS, Debian 12, or Debian 13 all work well here
-- An NFS-capable storage target (UniFi UNAS Pro, TrueNAS, Synology, QNAP, etc.), optional but recommended for >1M logs/day
+- Storage sized for your ingest and retention. An NFS target is optional; local storage is the simpler starting point.
 - Docker + Docker Compose v2 installed on the VM
 - Nginx Proxy Manager or similar reverse proxy
 - A wildcard or dedicated SSL cert for your lab domain
@@ -195,9 +195,9 @@ cat /proc/sys/vm/max_map_count
 
 ---
 
-## Step 3: Mount NFS Storage (Optional but Recommended)
+## Step 3: Mount NFS Storage (If You Use My Layout)
 
-If you have an NFS-capable storage box, mount your Graylog share before the stack comes up. This pushes the heavy log data off the VM disk entirely. In my case, Graylog lands on a UniFi UNAS Pro export mounted locally at `/mnt/unas/graylog`.
+I use an NFS share on a UniFi UNAS Pro for this lab. I would start with a dedicated local VM disk on a new deployment, then measure ingest and storage pressure before changing that. If you follow my NFS layout, configure the service that starts Compose to require the mount and confirm the correct source with `findmnt` before starting containers. A directory left behind by a missing mount is not the share.
 
 Install NFS client:
 
@@ -215,7 +215,7 @@ Add to `/etc/fstab`. Adjust the NFS export path for your own storage target:
 
 ```
 # Graylog NFS share
-10.0.0.x:/path/to/your/nfs/export  /mnt/unas/graylog  nfs  defaults,_netdev,rw,hard,intr,rsize=131072,wsize=131072,timeo=14  0  0
+nas.example.com:/exports/graylog  /mnt/unas/graylog  nfs  defaults,_netdev,hard  0  0
 ```
 
 The server IP and export path here are placeholders. In my lab the actual export comes from a UniFi UNAS Pro, but your NFS server and shared path will match whatever storage platform you run.
@@ -223,20 +223,18 @@ The server IP and export path here are placeholders. In my lab the actual export
 Mount and pre-create subdirectories with correct ownership:
 
 ```bash
-sudo mount -a
+sudo mount /mnt/unas/graylog
 
 # OpenSearch runs as UID 1000
-sudo mkdir -p /mnt/unas/graylog/{opensearch,journal,data}
-sudo chown -R 1000:1000 /mnt/unas/graylog/
+sudo mkdir -p /mnt/unas/graylog/{opensearch,graylog}
 
 # Verify
-df -h | grep graylog
-ls -la /mnt/unas/graylog/
+findmnt --mountpoint /mnt/unas/graylog
 ```
 
 > **Why `_netdev`?** Tells systemd to wait for network availability before mounting. Without it, a reboot can race the network coming up and leave the NFS mount broken, which means OpenSearch won't start.
 
-> **Reality check:** If you are following my exact pattern, `df -h` will show Graylog mounted from a UniFi UNAS Pro share into `/mnt/unas/graylog`. If your mount point or export path differs, that is expected. The important part is that OpenSearch and the Graylog journal land on healthy NFS storage while MongoDB stays local.
+Set permissions on the storage server for the UID used by each container if NFS root squashing prevents ownership changes. For local storage, substitute local data paths in the Compose binds below. Don't change the backing directory underneath a running stack.
 
 ---
 
@@ -274,11 +272,11 @@ GRAYLOG_PASSWORD_SECRET=REPLACE_WITH_96_CHAR_SECRET
 # Generate: echo -n 'yourpassword' | sha256sum | awk '{print $1}'
 GRAYLOG_ROOT_PASSWORD_SHA2=REPLACE_WITH_SHA256_HASH
 
-# Set a real value here. Do not leave this as changeme.
-OPENSEARCH_INITIAL_ADMIN_PASSWORD=REPLACE_WITH_A_REAL_PASSWORD
+# Use the VM's private interface, not its public address.
+GRAYLOG_BIND_IP=10.30.0.25
 
-# Must be the publicly reachable URI, used in Graylog email links
-GRAYLOG_HTTP_EXTERNAL_URI=https://logs.domain.cloud/
+# Browser-facing URI, used in Graylog links. It can be private.
+GRAYLOG_HTTP_EXTERNAL_URI=https://logs.lab.example.com/
 
 TZ=America/Los_Angeles
 ```
@@ -293,7 +291,7 @@ TZ=America/Los_Angeles
 services:
 
   mongodb:
-    image: mongo:7.0.37
+    image: mongo:8.0.26
     container_name: graylog-mongodb
     restart: unless-stopped
     networks:
@@ -303,7 +301,7 @@ services:
       - mongodb-config:/data/configdb
 
   opensearch:
-    image: opensearchproject/opensearch:2.19.0
+    image: opensearchproject/opensearch:2.19.6
     container_name: graylog-opensearch
     restart: unless-stopped
     environment:
@@ -311,11 +309,10 @@ services:
       - node.name=opensearch
       - discovery.type=single-node
       - action.auto_create_index=false
-      - plugins.security.ssl.http.enabled=false
-      - plugins.security.disabled=true
+      - DISABLE_INSTALL_DEMO_CONFIG=true
+      - DISABLE_SECURITY_PLUGIN=true
       - bootstrap.memory_lock=true
       - OPENSEARCH_JAVA_OPTS=-Xms4g -Xmx4g
-      - OPENSEARCH_INITIAL_ADMIN_PASSWORD=${OPENSEARCH_INITIAL_ADMIN_PASSWORD}
     ulimits:
       memlock:
         soft: -1
@@ -328,11 +325,9 @@ services:
       - /mnt/unas/graylog/opensearch:/usr/share/opensearch/data
     networks:
       - graylog
-    ports:
-      - "9200:9200"
 
   graylog:
-    image: graylog/graylog:7.0.6
+    image: graylog/graylog:7.1.9
     container_name: graylog
     hostname: graylog
     restart: unless-stopped
@@ -352,13 +347,11 @@ services:
       - GRAYLOG_ROOT_TIMEZONE=America/Los_Angeles
       - GRAYLOG_NODE_ID_FILE=/usr/share/graylog/data/config/node-id
     ports:
-      - "9000:9000"       # Web UI
-      - "9833:9833"       # Prometheus metrics
-      - "5140:5140/tcp"   # Syslog TCP (preserves source IPs through Docker NAT)
-      - "5140:5140/udp"   # Syslog UDP
-      - "12201:12201/tcp" # GELF TCP, if you want it
-      - "12201:12201/udp" # GELF UDP
-      - "5044:5044/tcp"   # Beats input, optional
+      - "${GRAYLOG_BIND_IP:?Set a private bind address}:9000:9000"       # Web UI
+      - "${GRAYLOG_BIND_IP}:9833:9833"       # Prometheus metrics
+      - "${GRAYLOG_BIND_IP}:5140:5140/tcp"   # Syslog TCP
+      - "${GRAYLOG_BIND_IP}:5140:5140/udp"   # Syslog UDP, if used
+      - "${GRAYLOG_BIND_IP}:12201:12201/udp" # GELF UDP, if used
     volumes:
       - /mnt/unas/graylog/graylog:/usr/share/graylog/data
     networks:
@@ -375,14 +368,14 @@ networks:
     driver: bridge
     ipam:
       config:
-        - subnet: 192.168.205.0/24
+        - subnet: 10.70.0.0/24
 ```
 
 > **Why MongoDB uses local named volumes and not NFS:** MongoDB's entrypoint tries to `chown` its data directories at startup. NFS blocks this due to root squashing, causing a crash loop. MongoDB only holds Graylog's config metadata, not log data, so local storage is fine and avoids the locking issue entirely.
 
 > **Why TCP for syslog, not UDP?** When Docker NATs traffic through the bridge network, UDP packets lose their source IP. Every log entry looks like it came from the Docker host. Using TCP (`@@` in rsyslog) preserves the real originating source IP in Graylog. This one will drive you crazy if you miss it.
 
-> **Version note:** The compose file here reflects what I actually run now: Graylog `7.0.6`, OpenSearch `2.19.0`, and MongoDB `7.0.37`. I pin all three on purpose. Graylog's compatibility matrix may say newer combinations are supported, but I still do not let this stack float.
+> **Version note:** These pins reflect the configuration I checked for this update. If you're on the older MongoDB 7 / Graylog 7.0 example, don't simply replace your tags. Back up first and follow the Graylog and MongoDB upgrade procedures for your installed versions.
 
 > **A note on Graylog `7.1.3` as of June 2026:** I upgraded to `7.1.3` during the writing of this guide and immediately regretted it. In my lab, Graylog `7.1.x` started making UI calls to Enterprise content stream API endpoints that do not exist in the free open source build. The result was a wall of HTTP `400` errors on page load, dashboards that stopped behaving, search that became flaky, and enough `Could not load content stream` noise to make the UI functionally broken. It even behaved differently in an incognito window because the normal browser session was carrying the cached mess around like a souvenir.
 
@@ -396,7 +389,7 @@ networks:
 
 > **Why the `wait-for-it` entrypoint is there:** Graylog likes to come up fast and then complain if OpenSearch is not actually answering yet. Letting `tini` wait for `opensearch:9200` saves you from a noisy cold-start race.
 
-> **About the extra ports:** I expose `9200`, `12201/tcp`, and `5044/tcp` inside the lab so I have room for direct checks and future inputs over trusted local networks and WireGuard-connected paths. These are not meant to be public internet-facing ports. If you know you will never use them, close them and keep the surface area tighter.
+> **About the ports:** OpenSearch is unauthenticated in this lab example, so the updated Compose keeps port 9200 on the Docker network and does not publish it on the host. Don't attach unrelated containers to that network. Use authenticated TLS and appropriate network isolation for a shared deployment. Restrict Graylog's published inputs, UI, and metrics to the intended clients; remove input mappings you're not using.
 
 ---
 
@@ -461,10 +454,10 @@ On most of my hosts, this is all the file needs to be. Nothing fancy. Just point
 ### Generic host config: `/etc/rsyslog.d/99-graylog.conf`
 
 ```conf
-*.* @@192.168.70.22:5140;RSYSLOG_SyslogProtocol23Format
+*.* @@10.30.0.25:5140;RSYSLOG_SyslogProtocol23Format
 ```
 
-In my lab, `192.168.70.22` is the host where the Graylog stack is running in Docker. On another network, change that IP to wherever your Graylog syslog TCP input is listening.
+In these examples, `10.30.0.25` stands in for the Graylog host. Use the address where your Graylog syslog TCP input is listening.
 
 That one line is enough for the majority of Ubuntu, Debian, and similar Linux hosts.
 
@@ -474,7 +467,7 @@ If you want the same file created by hand:
 
 ```bash
 sudo tee /etc/rsyslog.d/99-graylog.conf > /dev/null << 'EOF'
-*.* @@192.168.70.22:5140;RSYSLOG_SyslogProtocol23Format
+*.* @@10.30.0.25:5140;RSYSLOG_SyslogProtocol23Format
 EOF
 
 sudo systemctl restart rsyslog
@@ -501,7 +494,7 @@ I stick with TCP here for a reason. It keeps the source IP intact when Graylog i
       ansible.builtin.copy:
         dest: /etc/rsyslog.d/99-graylog.conf
         content: |
-          *.* @@192.168.70.22:5140;RSYSLOG_SyslogProtocol23Format
+          *.* @@10.30.0.25:5140;RSYSLOG_SyslogProtocol23Format
         owner: root
         group: root
         mode: '0644'
@@ -521,7 +514,7 @@ Run it:
 ansible-playbook rsyslog-graylog.yml -i hosts.ini
 
 # Test from any node
-logger -n 192.168.70.22 -P 5140 -T --rfc5424 "test from $(hostname)"
+logger -n 10.30.0.25 -P 5140 -T --rfc5424 "test from $(hostname)"
 ```
 
 Check Graylog's **Search** tab. The test message should appear within a few seconds.
@@ -539,7 +532,7 @@ ssh root@your-proxmox-host
 
 apt-get install -y rsyslog
 cat > /etc/rsyslog.d/99-graylog.conf << 'EOF'
-*.* @@192.168.70.22:5140;RSYSLOG_SyslogProtocol23Format
+*.* @@10.30.0.25:5140;RSYSLOG_SyslogProtocol23Format
 EOF
 systemctl enable rsyslog && systemctl start rsyslog
 ```
@@ -557,7 +550,7 @@ Navigate to **Status → System Logs → Settings**:
 | Field | Value |
 |---|---|
 | Enable Remote Logging | ✅ |
-| Remote Log Servers | `192.168.70.22:5140` |
+| Remote Log Servers | `10.30.0.25:5140` |
 | Remote Syslog Contents | Everything (or select specific facilities) |
 
 Save and apply. Firewall events, DHCP leases, and IDS alerts appear in Graylog immediately.
@@ -583,7 +576,7 @@ $ModLoad imudp
 $UDPServerRun 514
 
 # Write pfSense logs to dedicated file
-if $fromhost-ip == '10.0.0.1' then /volume1/logs/pfsense/pfsense.log
+if $fromhost-ip == '10.30.0.1' then /volume1/logs/pfsense/pfsense.log
 & stop
 EOF
 
@@ -625,7 +618,7 @@ For VPS nodes with site-to-site WireGuard access back to your lab, rsyslog forwa
 
 ```bash
 sudo tee /etc/rsyslog.d/99-graylog.conf > /dev/null << 'EOF'
-*.* @@192.168.70.22:5140;RSYSLOG_SyslogProtocol23Format
+*.* @@10.30.0.25:5140;RSYSLOG_SyslogProtocol23Format
 EOF
 sudo systemctl restart rsyslog
 ```
@@ -672,17 +665,9 @@ Set **Rotation strategy** to `Index Size` at `4GB` and **Retention strategy** to
 
 Once Graylog is actually taking traffic, I like to keep two Grafana views handy. One tells me whether the stack itself is calm or about to get weird. The other tells me what the logs are actually doing across the lab. Between the two, I can usually tell pretty fast whether I have a Graylog problem, a host problem, or just one noisy box being dramatic again.
 
-![Grafana dashboard showing Graylog Prometheus metrics across throughput, journal, JVM, process, and OpenSearch panels](/assets/images/graylog-grafana-overview.png)
-
-*Example Grafana view built from Graylog's built-in Prometheus exporter, tracking message throughput, journal usage, JVM behavior, and OpenSearch output health.*
-
 Graylog documents the built-in Prometheus exporter here: [Operational Metrics](https://go2docs.graylog.org/current/interacting_with_your_log_data/metrics.html). That is the real source I would trust first. If you want a public Grafana starting point, the community dashboard [9122 - Graylog](https://grafana.com/grafana/dashboards/13569-9122-graylog/) is worth looking at for ideas, but I would treat it as inspiration and not a hard dependency.
 
 I also keep a separate Grafana dashboard that is less about Graylog the service and more about the actual logs moving through the lab. That one gives me a faster read on message volume, noisy hosts, pfSense chatter, auth failures, and whether something in the fleet has decided to start screaming into the void.
-
-![Custom Grafana dashboard for Graylog analytics showing total messages, host breakdown, security events, and recent log activity](/assets/images/graylog-log-analytics-dashboard.png)
-
-*Custom Graylog analytics dashboard focused on log volume, host breakdown, recent messages, and the kinds of security-ish events that make you stop what you are doing and look closer.*
 
 If you want to use the dashboard and tune it to your own environment, I exported the JSON here: [graylog-log-analytics-dashboard.json](/assets/grafana/graylog-log-analytics-dashboard.json). Import it into Grafana, swap in your own datasource, then adjust panel queries to match your field names and whatever weirdness your lab specializes in.
 
@@ -736,7 +721,7 @@ df -h | grep graylog
 ## Troubleshooting
 
 **Graylog won't start / can't connect to OpenSearch**
-OpenSearch takes 30–60 seconds to be ready. Watch `docker compose logs -f graylog-opensearch` and wait for the "started" line before expecting Graylog to come up. Patience.
+OpenSearch can take a while to start. Watch `docker compose logs -f opensearch` and wait for the node to be ready before expecting Graylog to come up. Patience.
 
 **Logs not appearing after configuring rsyslog**
 Check that the Input is in **Running** state, not Setup mode. In Graylog 7.x, new inputs require an explicit "Exit Setup mode → Start input" step. This is not obvious and not well documented.

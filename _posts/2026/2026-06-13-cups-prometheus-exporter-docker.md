@@ -119,9 +119,7 @@ client on the system would.
 
 Here is what the CUPS admin interface looks like when discovering available
 printers. Both Brother devices show up as driverless IPP Everywhere entries
-alongside anything else CUPS can see on the network:
-
-![CUPS Administration listing available printers discovered over Bonjour and exposed as driverless IPP Everywhere targets]({{ site.baseurl }}/assets/images/cups-list-of-available-printers.png)
+alongside anything else CUPS can see on the network. In the CUPS administration UI, select the discovered device and the driverless IPP Everywhere option where supported.
 
 ## What It Exposes
 
@@ -147,9 +145,7 @@ tomorrow and it appears in the next scrape without touching the exporter.
 
 Once added, both printers are managed cleanly through the main CUPS printers
 view. In my case they are idle, reachable, and configured with driverless IPP
-Everywhere support:
-
-![CUPS printers page showing both Brother printers configured and idle]({{ site.baseurl }}/assets/images/cups-printers.png)
+Everywhere support. On the **Printers** page the queue name, driver, and status are listed separately. For testing the scrape, I use example queues such as `office-laser` and `color-printer`; don't assume a discovery entry means that a queue has been added.
 
 ## Verifying the Exporter Is Working
 
@@ -309,14 +305,14 @@ scrape_configs:
     scrape_interval: 30s
     metrics_path: /metrics
     static_configs:
-      - targets: ['192.168.70.10:9628']
+      - targets: ['10.30.0.10:9628']
         labels:
           role: 'print-server'
           use: 'cups'
           hostname: 'cups-print'
 ```
 
-Replace `192.168.70.10` with the IP of your CUPS host. If Prometheus is running
+Replace `10.30.0.10` with the IP of your CUPS host. If Prometheus is running
 on the same machine as the exporter, use `localhost:9628` as the target.
 
 The `role`, `use`, and `hostname` labels are optional but useful for filtering

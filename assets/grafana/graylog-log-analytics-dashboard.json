@@ -2,7 +2,7 @@
   "apiVersion": "dashboard.grafana.app/v2",
   "kind": "Dashboard",
   "metadata": {
-    "name": "graylog-logs-kdnlab",
+    "name": "graylog-logs",
     "generation": 11,
     "creationTimestamp": "2026-04-06T06:06:13Z",
     "labels": {},
@@ -2116,7 +2116,7 @@
         "type": "link",
         "icon": "external link",
         "tooltip": "",
-        "url": "https://logs.lab.kdn.cloud",
+        "url": "https://logs.lab.example.com",
         "tags": [],
         "asDropdown": false,
         "targetBlank": true,
