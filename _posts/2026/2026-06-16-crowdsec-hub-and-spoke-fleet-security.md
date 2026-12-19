@@ -744,7 +744,7 @@ Example output from the shorter script, with synthetic counts:
 | Registered bouncers | 7 |
 | Alerts in the last 24 hours | 4 |
 
-[![CrowdSec Telegram digest example with four alerts, six registered machines, and seven registered bouncers]({{ '/assets/images/audit-crowdsec-telegram-digest-example.png' | relative_url }})]({{ '/assets/images/audit-crowdsec-telegram-digest-example.png' | relative_url }})
+[![CrowdSec Telegram digest example with four alerts, six registered machines, and seven registered bouncers]({{ '/assets/images/audit-crowdsec-telegram-digest-example.png' | relative_url }})]({{ '/assets/images/audit-crowdsec-telegram-digest-example.png' | relative_url }}){:target="_blank" rel="noopener" title="Open full-size image in a new tab"}
 
 *Recreated Telegram view of the full digest with fictional counts. The shorter script above reports only the three counts in the table.*
 

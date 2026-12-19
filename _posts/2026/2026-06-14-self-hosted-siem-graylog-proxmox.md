@@ -665,7 +665,7 @@ Set **Rotation strategy** to `Index Size` at `4GB` and **Retention strategy** to
 
 Once Graylog is actually taking traffic, I like to keep two Grafana views handy. One tells me whether the stack itself is calm or about to get weird. The other tells me what the logs are actually doing across the lab. Between the two, I can usually tell pretty fast whether I have a Graylog problem, a host problem, or just one noisy box being dramatic again.
 
-[![Grafana service-health dashboard showing synthetic ingest and index rates, journal utilization, and OpenSearch write errors.]({{ '/assets/images/audit-graylog-grafana-health-example.png' | relative_url }})]({{ '/assets/images/audit-graylog-grafana-health-example.png' | relative_url }})
+[![Grafana service-health dashboard showing synthetic ingest and index rates, journal utilization, and OpenSearch write errors.]({{ '/assets/images/audit-graylog-grafana-health-example.png' | relative_url }})]({{ '/assets/images/audit-graylog-grafana-health-example.png' | relative_url }}){:target="_blank" rel="noopener" title="Open full-size image in a new tab"}
 
 *Exported as a PNG from Grafana with its TestData source. These are example metrics, not measurements from my lab. Click to see the full-size dashboard.*
 
@@ -673,7 +673,7 @@ Graylog documents the built-in Prometheus exporter here: [Operational Metrics](h
 
 I also keep a separate Grafana dashboard that is less about Graylog the service and more about the actual logs moving through the lab. That one gives me a faster read on message volume, noisy hosts, pfSense chatter, auth failures, and whether something in the fleet has decided to start screaming into the void.
 
-[![Grafana log analytics dashboard showing message volume, authentication failures, and a source breakdown for three fictional hosts.]({{ '/assets/images/audit-graylog-grafana-analytics-example.png' | relative_url }})]({{ '/assets/images/audit-graylog-grafana-analytics-example.png' | relative_url }})
+[![Grafana log analytics dashboard showing message volume, authentication failures, and a source breakdown for three fictional hosts.]({{ '/assets/images/audit-graylog-grafana-analytics-example.png' | relative_url }})]({{ '/assets/images/audit-graylog-grafana-analytics-example.png' | relative_url }}){:target="_blank" rel="noopener" title="Open full-size image in a new tab"}
 
 *Exported from Grafana with synthetic counts and host names. The example uses aggregate data only, with no raw log messages.*
 

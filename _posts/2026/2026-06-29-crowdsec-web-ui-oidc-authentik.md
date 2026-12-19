@@ -144,7 +144,7 @@ Once the application is saved, go back to the provider detail page. The Client I
 
 The Authentik provider page lists both the issuer and the discovery document. Use the issuer ending in `/application/o/<slug>/` in CrowdSec Web UI, not the longer URL ending in `/.well-known/openid-configuration`.
 
-[![Authentik provider example distinguishing the issuer, discovery document, callback URI, and client ID]({{ '/assets/images/audit-authentik-crowdsec-provider-example.png' | relative_url }})]({{ '/assets/images/audit-authentik-crowdsec-provider-example.png' | relative_url }})
+[![Authentik provider example distinguishing the issuer, discovery document, callback URI, and client ID]({{ '/assets/images/audit-authentik-crowdsec-provider-example.png' | relative_url }})]({{ '/assets/images/audit-authentik-crowdsec-provider-example.png' | relative_url }}){:target="_blank" rel="noopener" title="Open full-size image in a new tab"}
 
 *Recreated provider view. URLs and client ID are examples; no secret is shown.*
 
@@ -248,7 +248,7 @@ Hit the UI in the browser. Because this is a new install, auth is enabled by def
 
 Once you are logged in, go to **Settings** and scroll down to the **OIDC (SSO)** section.
 
-[![CrowdSec OIDC settings with a fictional issuer, client ID, and role groups]({{ '/assets/images/audit-crowdsec-oidc-settings-example.png' | relative_url }})]({{ '/assets/images/audit-crowdsec-oidc-settings-example.png' | relative_url }})
+[![CrowdSec OIDC settings with a fictional issuer, client ID, and role groups]({{ '/assets/images/audit-crowdsec-oidc-settings-example.png' | relative_url }})]({{ '/assets/images/audit-crowdsec-oidc-settings-example.png' | relative_url }}){:target="_blank" rel="noopener" title="Open full-size image in a new tab"}
 
 *Recreated settings view using example values.*
 
@@ -361,7 +361,7 @@ Once the LAPI config and the env var are both in place, the Metrics page populat
 
 I check that the expected machine and bouncer counters move after a refresh. API request counts show polling or use, not proof that enforcement worked. Verify remediation on a controlled test client separately.
 
-[![CrowdSec metrics example showing API request totals for fictional machines and bouncers]({{ '/assets/images/audit-crowdsec-web-ui-metrics-example.png' | relative_url }})]({{ '/assets/images/audit-crowdsec-web-ui-metrics-example.png' | relative_url }})
+[![CrowdSec metrics example showing API request totals for fictional machines and bouncers]({{ '/assets/images/audit-crowdsec-web-ui-metrics-example.png' | relative_url }})]({{ '/assets/images/audit-crowdsec-web-ui-metrics-example.png' | relative_url }}){:target="_blank" rel="noopener" title="Open full-size image in a new tab"}
 
 *Recreated metrics view with fictional identities and counts.*
 
