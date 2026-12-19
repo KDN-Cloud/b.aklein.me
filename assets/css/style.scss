@@ -633,6 +633,16 @@ article h3, h3 {
 }
 
 @media (max-width: 760px) {
+  #main_content .post-comments-note a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding-inline: 4px;
+    text-decoration: underline;
+    vertical-align: middle;
+    white-space: nowrap;
+  }
+
   #post-body {
     overflow-wrap: anywhere;
   }
