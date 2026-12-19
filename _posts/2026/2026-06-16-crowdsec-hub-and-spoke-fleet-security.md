@@ -744,6 +744,10 @@ Example output from the shorter script, with synthetic counts:
 | Registered bouncers | 7 |
 | Alerts in the last 24 hours | 4 |
 
+[![CrowdSec Telegram digest example with four alerts, six registered machines, and seven registered bouncers]({{ '/assets/images/audit-crowdsec-telegram-digest-example.png' | relative_url }})]({{ '/assets/images/audit-crowdsec-telegram-digest-example.png' | relative_url }})
+
+*Recreated Telegram view of the full digest with fictional counts. The shorter script above reports only the three counts in the table.*
+
 An alert is a detection. A decision is an instruction a bouncer can enforce. I don't read the decision counts as unique visitors or proof that every bouncer blocked the same traffic.
 
 That digest has been more useful than I expected. Real-time alerts tell me something happened. The daily digest tells me what kind of day the fleet had without making me open three tabs and start muttering at `cscli`.

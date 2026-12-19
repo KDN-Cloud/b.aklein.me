@@ -321,4 +321,8 @@ For example, this is what I look for in the DNSBL report (synthetic client addre
 |---|---|---|---|
 | `10.50.0.25` | `tiktok.com` | `Block_Tik_Tok` | Blocked |
 
+[![DNSBL report with a fictional client and a blocked TikTok query]({{ '/assets/images/audit-pfblockerng-dnsbl-example.png' | relative_url }})]({{ '/assets/images/audit-pfblockerng-dnsbl-example.png' | relative_url }})
+
+*Recreated example with a fictional client address.*
+
 In my test, the app did not load its feed on the blocked segment. The DNSBL and firewall logs were the useful part: they showed which rules were responsible.

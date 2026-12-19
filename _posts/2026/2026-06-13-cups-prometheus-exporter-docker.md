@@ -121,6 +121,10 @@ Here is what the CUPS admin interface looks like when discovering available
 printers. Both Brother devices show up as driverless IPP Everywhere entries
 alongside anything else CUPS can see on the network. In the CUPS administration UI, select the discovered device and the driverless IPP Everywhere option where supported.
 
+[![CUPS discovery showing fictional laser and color printers, each with driverless and IPP Everywhere options]({{ '/assets/images/audit-cups-discovery-example.png' | relative_url }})]({{ '/assets/images/audit-cups-discovery-example.png' | relative_url }})
+
+*Recreated CUPS discovery view. The devices are fictional.*
+
 ## What It Exposes
 
 Six metrics. Deliberately minimal. Every metric that matters for knowing whether
@@ -146,6 +150,10 @@ tomorrow and it appears in the next scrape without touching the exporter.
 Once added, both printers are managed cleanly through the main CUPS printers
 view. In my case they are idle, reachable, and configured with driverless IPP
 Everywhere support. On the **Printers** page the queue name, driver, and status are listed separately. For testing the scrape, I use example queues such as `office-laser` and `color-printer`; don't assume a discovery entry means that a queue has been added.
+
+[![CUPS Printers page with two fictional IPP Everywhere queues marked idle]({{ '/assets/images/audit-cups-queues-example.png' | relative_url }})]({{ '/assets/images/audit-cups-queues-example.png' | relative_url }})
+
+*Recreated CUPS queue view with example names.*
 
 ## Verifying the Exporter Is Working
 
