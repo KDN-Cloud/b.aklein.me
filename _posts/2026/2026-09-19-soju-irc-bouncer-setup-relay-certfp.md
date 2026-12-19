@@ -72,7 +72,7 @@ I also maintain a public [Relay + Soju runbook](https://github.com/variablenix/r
 
 There are three connections to keep straight:
 
-![Relay connecting through Soju to persistent IRC networks](/assets/images/soju-irc-bouncer-architecture.svg)
+[![Relay connecting through Soju to persistent IRC networks](/assets/images/soju-irc-bouncer-architecture.svg)](/assets/images/soju-irc-bouncer-architecture.svg){:target="_blank" rel="noopener" title="Open full-size image in a new tab"}
 
 1. **Browser or app to Relay**: the normal Relay web, desktop, or mobile session.
 2. **Relay to Soju**: native IRC over TLS, authenticated with the Soju username and password.
@@ -420,7 +420,7 @@ Seeing `SASL PLAIN` in Relay's diagnostics is correct. It describes Relay's imme
 
 The order matters here. Generate the certificate, connect with it, register it with NickServ, then reconnect upstream to test automatic login:
 
-![CertFP setup: generate, connect, register with NickServ, reconnect Soju, and verify automatic login](/assets/images/soju-certfp-flow.svg)
+[![CertFP setup: generate, connect, register with NickServ, reconnect Soju, and verify automatic login](/assets/images/soju-certfp-flow.svg)](/assets/images/soju-certfp-flow.svg){:target="_blank" rel="noopener" title="Open full-size image in a new tab"}
 
 For a CertFP network, connect through Soju and identify to the upstream account once using that network's documented NickServ syntax:
 

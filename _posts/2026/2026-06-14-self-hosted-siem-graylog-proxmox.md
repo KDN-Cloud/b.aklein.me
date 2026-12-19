@@ -124,10 +124,12 @@ This guide covers every gotcha I hit: the MongoDB NFS crash loop, the Docker NAT
 ## Architecture Overview
 
 <figure class="diagram-figure">
-  <img
-    src="/assets/images/graylog-architecture-overview.svg"
-    alt="Architecture overview showing the Graylog VM, OpenSearch, MongoDB, reverse proxy, UniFi UNAS Pro NFS-backed Graylog storage, and the separate pfSense archive path."
-    class="diagram-image">
+  <a href="/assets/images/graylog-architecture-overview.svg" target="_blank" rel="noopener" title="Open full-size image in a new tab">
+    <img
+      src="/assets/images/graylog-architecture-overview.svg"
+      alt="Architecture overview showing the Graylog VM, OpenSearch, MongoDB, reverse proxy, UniFi UNAS Pro NFS-backed Graylog storage, and the separate pfSense archive path."
+      class="diagram-image">
+  </a>
 </figure>
 
 My Debian and Ubuntu VPS nodes follow the same `rsyslog` pattern as the rest of the fleet. Those hosts forward `*.* @@10.30.0.25:5140;RSYSLOG_SyslogProtocol23Format` over a site-to-site WireGuard tunnel so Graylog can stay internal-only and still ingest remote system logs cleanly.

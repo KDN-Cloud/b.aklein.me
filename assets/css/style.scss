@@ -347,6 +347,7 @@ article h3, h3 {
 
 .diagram-image {
   display: block;
+  box-sizing: border-box;
   width: 100%;
   height: auto;
   max-width: 100%;
@@ -653,16 +654,6 @@ article h3, h3 {
   .post-toc-link:visited {
     font-size: 13px;
     line-height: 1.45;
-  }
-
-  .diagram-figure {
-    margin-left: -16px;
-    margin-right: -16px;
-  }
-
-  .diagram-image {
-    width: calc(100% + 32px);
-    max-width: none;
   }
 
   #main_content table {

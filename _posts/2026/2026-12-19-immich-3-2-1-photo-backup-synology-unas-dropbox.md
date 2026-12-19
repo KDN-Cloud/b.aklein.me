@@ -163,9 +163,9 @@ Here's how I read a few combinations in practice:
 | The email didn't arrive | I check that the VM and timer are up, then look at the report service's delivery log. I don't use last morning's green badges as evidence about this morning. |
 
 {% assign report_example = '/assets/images/immich-daily-backup-report-example.png' | relative_url %}
-[![Example Immich daily backup email showing uploads, NAS archive status, and Dropbox verification, with fictional account names and counts.]({{ report_example }})]({{ report_example }})
+[![Example Immich daily backup email showing uploads, NAS archive status, and Dropbox verification, with fictional account names and counts.]({{ report_example }})]({{ report_example }}){:target="_blank" rel="noopener" title="Open full-size image in a new tab"}
 
-*Example generated from the actual report template with fictional accounts and counts. Click the image for the full-size view.*
+*Example generated from the actual report template with fictional accounts and counts. The full-size report opens in a new tab.*
 
 On my VM, these commands are usually enough to tell whether I need to look at the original capture, the cloud copy, or email delivery. These unit names belong to my setup, not to Immich's default Compose stack. I keep the raw logs private because they can include filenames and account information.
 

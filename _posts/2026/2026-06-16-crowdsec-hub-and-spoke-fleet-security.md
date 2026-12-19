@@ -613,7 +613,7 @@ The local UI gives me:
 
 Example dashboard:
 
-![CrowdSec local web UI dashboard showing alerts, decisions, LAPI health, and activity history](/assets/images/crowdsec-web-ui-dashboard.png)
+[![CrowdSec local web UI dashboard showing alerts, decisions, LAPI health, and activity history](/assets/images/crowdsec-web-ui-dashboard.png)](/assets/images/crowdsec-web-ui-dashboard.png){:target="_blank" rel="noopener" title="Open full-size image in a new tab"}
 
 My Compose layout is pretty simple, but I would strongly recommend keeping anything sensitive abstracted into env files or secrets instead of hardcoding it in plain text forever.
 

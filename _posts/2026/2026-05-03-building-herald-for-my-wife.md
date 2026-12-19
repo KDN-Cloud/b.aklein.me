@@ -58,7 +58,7 @@ Terraform, configured with Ansible, secured with CrowdSec and Cloudflare, and
 wired into my existing homelab monitoring stack. This is the story of how Herald
 was born.
 
-![Herald high-level architecture diagram](/assets/images/herald-redacted-architecture.png)
+[![Herald high-level architecture diagram](/assets/images/herald-redacted-architecture.png)](/assets/images/herald-redacted-architecture.png){:target="_blank" rel="noopener" title="Open full-size image in a new tab"}
 *High-level architecture for Herald: public edge, secure tunnel, private services, monitoring, and backups.*
 
 

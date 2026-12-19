@@ -113,7 +113,7 @@ My link page lives under a GitHub organization. In repo Settings → Pages, sele
 
 **Enforce HTTPS** is a checkbox in the same screen. Check it. GitHub handles the TLS certificate automatically via Let's Encrypt once your DNS is verified.
 
-![GitHub Pages Overview](/assets/images/GitHub-Pages.png)
+[![GitHub Pages Overview](/assets/images/GitHub-Pages.png)](/assets/images/GitHub-Pages.png){:target="_blank" rel="noopener" title="Open full-size image in a new tab"}
 
 ## The CNAME File
 
