@@ -10,6 +10,8 @@ tags:
   - immich
   - immich-backup
   - photo-backup
+  - photo-recovery
+  - duplicate-photos
   - 3-2-1-backup
   - self-hosted-photos
   - family-photo-library
@@ -38,11 +40,19 @@ tags:
   <span><strong>Immich</strong><br /><small>Family photo library and backups</small></span>
 </div>
 
-I opened Immich one night and found a bunch of blank squares where the photos should have been. I checked the browser, then the desktop app. Same squares. Running the thumbnail jobs is a reasonable first move, right up until you find out the thumbnail isn't the part that's missing.
+I ran a command-line duplicate finder against my photo storage because I'd accumulated copies in a few different folders. I think it was [`jdupes`](https://man.archlinux.org/man/extra/jdupes/jdupes.1.en), but I don't have the original command to confirm it. Later, I opened Immich and found a bunch of blank squares where the photos should have been. I checked the browser, then the desktop app. Same squares. Running another thumbnail job is a reasonable first move, right up until you find out the thumbnail isn't the part that's missing.
 
-I already had photos on the NAS and in Dropbox. What took longer than I liked was answering a simpler question: which copy had the actual original, and could I put it back where Immich expected it? A file with the right name wasn't always the right answer. Some of the originals we examined were damaged in more than one place. The backup could faithfully give me the same broken file, which is a rather unhelpful kind of success.
+## The Duplicate Cleanup and the UNAS Restore
 
-That sent me back through the whole setup, from what happens when a phone uploads a photo to what I'd have left if both NASes disappeared. Here's what I kept, what I changed, and what I actually check now.
+The mistake was treating the folders like a loose collection of photos. The problem wasn't asking a tool to find matches. It was letting a file-level cleanup decide what to remove without checking what Immich still referenced. To a file deduper, two byte-for-byte copies are interchangeable. To Immich, the path in the database still matters. Keeping a copy in another folder doesn't update the asset record. You can still see the photo's place in the timeline, but if the expected file is gone, the app has nothing to open. [Immich's integrity guide](https://docs.immich.app/administration/system-integrity/) distinguishes missing originals from missing previews, which is exactly the distinction I needed that night.
+
+The copy that saved most of the library was an older backup on the UNAS, from before I built the workflow below. We checked which originals Immich expected, then looked for matching files in the backups. A filename was a clue, not proof we had the right photo. We put recovered originals back at the paths Immich already knew, then checked the previews and video playback. That let the existing records keep pointing at the right files instead of turning the recovery into a fresh upload of the whole lot.
+
+The recovery log counted **802 missing originals restored**: **793 from UNAS** and **nine from Dropbox**. The follow-up check found no missing original paths among the active assets. That doesn't mean every file was healthy. A few malformed originals still couldn't generate previews, and the copies we checked didn't have healthy replacements. A backup can faithfully return the same broken file, which is a rather unhelpful kind of success.
+
+The UNAS backup got the photos back. It didn't make finding them easy. I wanted a versioned copy that could restore Immich itself, as well as a browsable copy I could open when I only needed one photo. I also stopped treating the live library as a place to save disk space with a bulk cleanup. These days the exporter can store identical bytes once without removing any of the working paths Immich expects to find.
+
+If I saw those blank squares again, I'd stop the cleanup, check the expected paths and mounts, and stage a few backup files before putting anything back. I'd verify the files open before running thumbnail or video jobs. Rebuilding previews is useful after the originals are back. Before that, it's just giving the server something else to do.
 
 ## Where the Photos Land
 
