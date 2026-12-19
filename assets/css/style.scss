@@ -633,6 +633,14 @@ article h3, h3 {
 }
 
 @media (max-width: 760px) {
+  #post-body {
+    overflow-wrap: anywhere;
+  }
+
+  #post-body pre {
+    overflow-wrap: normal;
+  }
+
   .post-toc {
     padding: 0.9rem 0.95rem 0.96rem 1.18rem;
   }
