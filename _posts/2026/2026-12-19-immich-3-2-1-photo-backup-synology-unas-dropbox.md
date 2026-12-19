@@ -40,7 +40,9 @@ tags:
   <span><strong>Immich</strong><br /><small>Family photo library and backups</small></span>
 </div>
 
-I ran a command-line duplicate finder against my photo storage because I'd accumulated copies in a few different folders. I think it was [`jdupes`](https://man.archlinux.org/man/extra/jdupes/jdupes.1.en), but I don't have the original command to confirm it. Later, I opened Immich and found a bunch of blank squares where the photos should have been. I checked the browser, then the desktop app. Same squares. Running another thumbnail job is a reasonable first move, right up until you find out the thumbnail isn't the part that's missing.
+It started in Dropbox. I was looking through the photo backups and kept finding the same photos in different folders. At the time I was using [Synology Cloud Sync](https://kb.synology.com/en-global/DSM/tutorial/How_to_back_up_the_data_on_your_Synology_NAS_with_public_cloud) in both directions between the NAS and Dropbox. It kept the paired folders in sync. It didn't care that two different paths held the same file, and it wasn't keeping a recovery point for Immich.
+
+Seeing those duplicates sent me looking for copies on the NAS. I ran a command-line duplicate finder against my photo storage. I think it was [`jdupes`](https://man.archlinux.org/man/extra/jdupes/jdupes.1.en), but I don't have the original command to confirm it. Later I opened Immich and found blank squares where the photos should have been. I checked the browser, then the desktop app. Same squares. Running another thumbnail job seemed reasonable right up until I found out the thumbnail wasn't the part that was missing.
 
 ## The Duplicate Cleanup and the UNAS Restore
 
@@ -50,7 +52,7 @@ The copy that saved most of the library was an older backup on the UNAS, from be
 
 The recovery log counted **802 missing originals restored**: **793 from UNAS** and **nine from Dropbox**. The follow-up check found no missing original paths among the active assets. That doesn't mean every file was healthy. A few malformed originals still couldn't generate previews, and the copies we checked didn't have healthy replacements. A backup can faithfully return the same broken file, which is a rather unhelpful kind of success.
 
-The UNAS backup got the photos back. It didn't make finding them easy. I wanted a versioned copy that could restore Immich itself, as well as a browsable copy I could open when I only needed one photo. I also stopped treating the live library as a place to save disk space with a bulk cleanup. These days the exporter can store identical bytes once without removing any of the working paths Immich expects to find.
+The old UNAS backup got most of the photos back. It didn't make finding them easy. Once the recovery was done, I retired the photo-related Cloud Sync tasks and split the new setup into two jobs: a versioned archive that can restore Immich itself, and a browsable export for when I just need one photo. The exporter can store identical bytes once without removing any of the working paths Immich expects to find. I stopped treating the live library as the place to save space.
 
 If I saw those blank squares again, I'd stop the cleanup, check the expected paths and mounts, and stage a few backup files before putting anything back. I'd verify the files open before running thumbnail or video jobs. Rebuilding previews is useful after the originals are back. Before that, it's just giving the server something else to do.
 
@@ -123,11 +125,13 @@ For the restic archives, I keep 30 daily, 12 weekly, 12 monthly, and seven yearl
 
 ## What Actually Goes to Dropbox
 
-The VM takes the ordinary UNAS export and uses rclone to copy it to Dropbox. I can open the files there without taking the NAS online or finding a repository password. That's why I chose ordinary originals for this part. They're not client-side encrypted, so that's a tradeoff to consider before putting a family library in a cloud account.
+The VM uses rclone to copy the ordinary UNAS export to Dropbox in one direction. Dropbox isn't a working folder anymore. Changes there don't sync back into the NAS or Immich, and a deletion at the source doesn't get mirrored to Dropbox by this job. I can open the files in Dropbox without taking the NAS online or finding a repository password. They're not client-side encrypted, so that's a tradeoff to consider before putting a family library in a cloud account.
 
 The exporter compares file content. If the exact same photo exists under three paths, I only need to publish its bytes once. The archive and the recovery map still retain where the files came from. Two exports of the same picture with different bytes count separately. Looking identical on a screen doesn't make them the same file.
 
-I use a copy operation rather than a deletion mirror. The cloud job checks the file size and compares the [Dropbox content hash](https://docs.dropboxapi.com/dropbox-api/docs/technical-reference/content-hash) with the expected value. An upload that merely appears in the folder isn't necessarily verified. I also keep the private database dump and deployment secrets out of the upload. The recovery map is private too, even though it's useful for putting a downloaded original back in the right place.
+The cloud job checks the file size and compares the [Dropbox content hash](https://docs.dropboxapi.com/dropbox-api/docs/technical-reference/content-hash) with the expected value. An upload that merely appears in the folder isn't necessarily verified. When I moved off Cloud Sync, I kept the old Dropbox folders around until I'd saved the originals that existed only there and verified their replacements. Cleaning up the old copies was a separate job, not part of the hourly upload.
+
+The recovery map is private and helps me put a downloaded original back in the right place. The full database dump and deployment secrets stay in the encrypted NAS archives, not in Dropbox.
 
 ## When Everything Runs
 
