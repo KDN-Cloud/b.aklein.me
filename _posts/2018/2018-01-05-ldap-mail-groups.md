@@ -1,6 +1,7 @@
 ---
 title: 'LDAP Mail Distribution Groups with Postfix'
 description: Setup LDAP mail groups with Postfix
+redirect_from: /blog/creating-ldap-mail-users-and-distribution-groups/
 date: 2018-01-05
 lastmod: 2026-06-13
 historical_warning_title: Historical group routing warning
