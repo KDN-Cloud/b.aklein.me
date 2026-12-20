@@ -90,19 +90,45 @@ The [3-2-1 rule](https://www.cisa.gov/sites/default/files/publications/data_back
 
 That last row matters. If I lose both NASes, I can get the covered photos and videos out of Dropbox. I can't use that copy alone to bring back everyone's albums, accounts, and sharing state. If I want the whole application recoverable offsite, I'd need to put an encrypted copy of the complete archive there too.
 
-Here's the route a new photo takes. The archive and the ordinary export are separate branches:
-
-```text
-Phone or desktop upload -> Immich -> Synology working originals
-Existing photo folders  -----------> Synology external-library originals
-                                     |
-                                     +-> restic archive on Synology
-                                     |   +-> restic replica on UNAS
-                                     |       +-> protected UNAS checkpoint
-                                     |
-                                     +-> browsable export on UNAS
-                                         +-> verified originals in Dropbox
-```
+<figure class="immich-flow">
+  <figcaption id="immich-flow-title">
+    <span>IMMICH / BACKUP FLOW</span>
+    <strong>Where a family photo goes</strong>
+  </figcaption>
+  <ol class="immich-flow-steps" aria-labelledby="immich-flow-title" role="list">
+    <li>
+      <span class="immich-flow-number" aria-hidden="true">01</span>
+      <div>
+        <strong>Family devices</strong>
+        <p>Phones and tablets upload selected albums through the Immich app. Laptops and desktops can upload through the web interface.</p>
+      </div>
+    </li>
+    <li>
+      <span class="immich-flow-number" aria-hidden="true">02</span>
+      <div>
+        <strong>Synology NAS <span class="immich-flow-tag">SHR-1</span></strong>
+        <p>Immich writes the working originals here. Existing Synology photo folders are indexed in place. The backup job also captures the originals, database dump, and configuration in an encrypted restic archive.</p>
+      </div>
+    </li>
+    <li>
+      <span class="immich-flow-number" aria-hidden="true">03</span>
+      <div>
+        <strong>UniFi UNAS <span class="immich-flow-tag">RAID 6</span></strong>
+        <div class="immich-flow-copies">
+          <p><b>Recovery archive</b> The restic replica and its protected checkpoints stay on the UNAS.</p>
+          <p><b>Browsable export</b> A separate copy of the originals is what gets sent to Dropbox.</p>
+        </div>
+      </div>
+    </li>
+    <li>
+      <span class="immich-flow-number" aria-hidden="true">04</span>
+      <div>
+        <strong>Dropbox <span class="immich-flow-tag">Offsite</span></strong>
+        <p>rclone copies and verifies the export under <code>Immich-Media/Originals</code>. The full database and deployment configuration don't go to Dropbox.</p>
+      </div>
+    </li>
+  </ol>
+</figure>
 
 ## How the Nightly Backup Runs
 

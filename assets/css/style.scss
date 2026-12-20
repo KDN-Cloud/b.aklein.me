@@ -355,6 +355,118 @@ article h3, h3 {
   background: #050705;
 }
 
+.immich-flow {
+  margin: 1.5rem 0 2rem;
+  padding: clamp(0.75rem, 3vw, 1.5rem);
+  border: 1px solid #374257;
+  border-radius: 1rem;
+  background: radial-gradient(ellipse at top left, #202d49, transparent 60%), #0e141f;
+  color: #eaf0fa;
+}
+
+.immich-flow figcaption {
+  margin: 0 0 1rem;
+}
+
+.immich-flow figcaption span {
+  display: block;
+  color: #a6c7ff;
+  font-size: 0.75rem;
+  letter-spacing: 0.12em;
+}
+
+.immich-flow figcaption strong {
+  display: block;
+  font-size: clamp(1.2rem, 4vw, 1.55rem);
+}
+
+.immich-flow .immich-flow-steps {
+  display: grid;
+  gap: 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.immich-flow-steps > li {
+  --flow-accent: #a6c7ff;
+  position: relative;
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr);
+  gap: 0.65rem;
+  align-items: start;
+  margin: 0;
+  padding: 0.8rem;
+  list-style: none;
+  border: 1px solid #3a4559;
+  border-radius: 0.75rem;
+  background: #161f2e;
+  overflow-wrap: anywhere;
+}
+
+.immich-flow-steps > li:nth-child(2) { --flow-accent: #bfe982; }
+.immich-flow-steps > li:nth-child(3) { --flow-accent: #79ded8; }
+.immich-flow-steps > li:nth-child(4) { --flow-accent: #c8b4ff; }
+
+.immich-flow-steps > li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  bottom: -1rem;
+  left: 1.55rem;
+  width: 0.45rem;
+  height: 0.45rem;
+  transform: rotate(45deg);
+  border-right: 2px solid var(--flow-accent);
+  border-bottom: 2px solid var(--flow-accent);
+}
+
+.immich-flow-number {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--flow-accent);
+  border-radius: 0.5rem;
+  box-sizing: border-box;
+  color: var(--flow-accent);
+  font-size: 0.8rem;
+}
+
+.immich-flow-steps strong { color: var(--flow-accent); }
+
+.immich-flow-tag {
+  display: inline-block;
+  padding: 0.05rem 0.4rem;
+  border: 1px solid #546078;
+  border-radius: 1rem;
+  font-size: 0.75rem;
+  font-weight: normal;
+  vertical-align: middle;
+}
+
+.immich-flow-steps p {
+  margin: 0.35rem 0 0;
+  color: #d3deef;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.immich-flow-copies {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 0.5rem;
+  margin-top: 0.45rem;
+}
+
+.immich-flow-copies p {
+  margin: 0;
+  padding: 0.45rem 0.6rem;
+  border-left: 2px solid var(--flow-accent);
+  background: #202b3d;
+}
+
+.immich-flow-copies b { display: block; }
+
 .site-footer {
   padding: 0 0 2.5rem;
   text-align: center;
