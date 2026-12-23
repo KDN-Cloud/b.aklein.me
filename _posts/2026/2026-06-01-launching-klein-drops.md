@@ -1,10 +1,10 @@
 ---
 layout: post
-title: "Klein Drops — Where the Other Side of My Brain Ships"
+title: "Signal 11:11 — Where the Other Side of My Brain Ships"
 date: 2026-06-01
-description: Klein Drops is a merch store covering music, DJ culture, UFO and cosmic themes — the creative side that doesn't involve a terminal window.
+description: Signal 11:11 is a merch store covering music, DJ culture, UFO and cosmic themes — the creative side that doesn't involve a terminal window.
 tags:
-  - kleindrops
+  - signal-1111
   - merch
   - dashery
   - music
@@ -25,10 +25,8 @@ tags:
 
 Not everything I build involves Ansible or a terminal window.
 
-**Klein Drops** is the other store — the one that exists because music, space, and the general weirdness of the universe needed somewhere to go. It lives at [merch.aklein.studio](https://merch.aklein.studio), runs on Dashery, and covers territory that DeployOnFriday doesn't touch: DJ and music culture, UFO and ET themes, cosmic and space aesthetics, and the broader creative space in between.
+My shop has a new name, [Signal 11:11](https://merch.aklein.studio). If you remember it as Klein Drops, you’re in the right place.
 
-The vibe is deliberate. Where DeployOnFriday is green-on-black CLI energy, Klein Drops runs purple — deeper, moodier, less likely to care about your uptime SLA. Same attention to design quality, different universe entirely.
+When I’m behind the decks as tone, I play deep house and underground dance music. That love of music shows up in the shop alongside my fascination with UFOs, space and spirituality. You’ll find DJ tees, cosmic art and designs for anyone who still makes a wish at 11:11.
 
-I DJ and produce music outside of the IT and infrastructure work, so Klein Drops is partly a natural extension of that — a place where that side of things gets a physical form. Not everything has to compile.
-
-Browse it at [merch.aklein.studio](https://merch.aklein.studio).
+[Browse Signal 11:11](https://merch.aklein.studio).
